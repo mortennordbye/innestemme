@@ -9,7 +9,7 @@ anyhow.workspace = true
 candle = { version = "0.9.1", package = "candle-core" }
 clap.workspace = true
 hound = "3.5"
-jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
+jiff = { version = "1.0", features = ["tzdb-bundle-always"] }
 mimalloc = "0.1"
 rtrb.workspace = true
 serde = { version = "1", features = ["derive"] }
