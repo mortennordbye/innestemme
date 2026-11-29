@@ -1,4 +1,4 @@
-.PHONY: help tools setup build piper piper-stop kokoro ollama firmware firmware-flash assistant satellite log test lint
+.PHONY: help tools setup build piper piper-stop kokoro ollama firmware firmware-flash assistant satellite log test lint clean-build
 
 # The assistant target runs Whisper on the Mac GPU; see README "Local voice assistant".
 FEATURES := voice-engine/metal
@@ -23,6 +23,7 @@ help:
 	@echo "make log        follow the assistant's server log (what it heard, what it answered)"
 	@echo "make test       cargo test --workspace"
 	@echo "make lint       cargo clippy with warnings as errors"
+	@echo "make clean-build free disk: remove the dev build and corpus builds, keep data and release"
 
 tools:
 	@command -v cargo >/dev/null || { echo "install Rust first: https://rustup.rs" >&2; exit 1; }
@@ -89,3 +90,9 @@ test:
 lint:
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo clippy --workspace --all-targets --features $(FEATURES) -- -D warnings
+
+# Build output only. target/ also holds recordings, the test set, the corpus and logs, so never a plain cargo clean.
+# The release build stays: make assistant runs it, and a fat-LTO rebuild is slow.
+clean-build:
+	cargo clean --profile dev
+	rm -rf target/corpus/*-target

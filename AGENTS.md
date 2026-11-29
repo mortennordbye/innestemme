@@ -87,3 +87,6 @@ wording such as "AI-generated", and code, docs and PR bodies, are only guarded b
 - Comments state constraints and reasons, not what the next line does.
 - Say so before anything plays on real speakers.
 - Never commit secrets or credentials.
+- `target/` holds data next to the build output: recordings (`utterances`, `testset`), `corpus`, `replay` and the
+  logs. Never run a plain `cargo clean` or `rm -rf target`; free space with `make clean-build` (dev build and the
+  corpus builds). A worktree under `.claude/worktrees` builds its own target, so remove it when its work is merged.
