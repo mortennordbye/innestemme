@@ -134,12 +134,43 @@ const COMMAND_OPENINGS: &[&str] = &[
 /// Asking words before a command: "can you turn off ...".
 const COMMAND_POLITE: &[&str] = &["can", "could", "would", "will", "you", "kan", "du"];
 
-/// Whether unrecognised words open like a command for the house.
+/// Whether `text` is a scrap of a request: one word at most besides fillers and sounds. A pause
+/// after "Hey Jarvis" ends the turn early, and the chat model answered the scrap: "Wow." got "The
+/// sheer resilience of a good cup of tea", "So" a Mozart concerto (30 Nov). The rest of the request
+/// comes as the next utterance.
+pub(super) fn a_fragment(text: &str) -> bool {
+    voice_assistant::dialog::words(text)
+        .iter()
+        .filter(|w| !SOUNDS.contains(&w.as_str()) && !REQUEST_FILLER.contains(&w.as_str()))
+        .count()
+        <= 1
+}
+
+/// Things of the house: a short sentence that names one and no rule takes is a command with its
+/// opening cut or misheard ("Of all the lights." for "turn off all the lights", 29 Nov).
+const HOUSE_THINGS: &[&str] = &[
+    "light", "lights", "lamp", "lamps", "music", "song", "tv", "telly", "volume", "radio", "speaker", "speakers",
+    "heater", "heating", "blinds", "curtains", "lys", "lyset", "lampe", "lampene", "musikk", "musikken",
+];
+/// Openings of talk about things rather than commands for them: "What's your favourite song?".
+const TALK_OPENINGS: &[&str] = &[
+    "what", "what's", "whats", "how", "why", "who", "when", "where", "which", "is", "are", "do", "does", "did", "tell",
+    "i", "i'm", "im", "my", "we", "you", "it", "it's", "that", "this", "hva", "hvordan", "hvorfor", "jeg", "er",
+];
+/// Words past which a sentence naming a thing of the house is talk.
+const HOUSE_COMMAND_MOST_WORDS: usize = 5;
+
+/// Whether unrecognised words open like a command for the house, or are a short sentence that
+/// names a thing of the house.
 pub(super) fn sounds_like_a_command(text: &str) -> bool {
-    text.split_whitespace()
-        .map(voice_assistant::dialog::normalize)
-        .find(|w| !w.is_empty() && !REQUEST_FILLER.contains(&w.as_str()) && !COMMAND_POLITE.contains(&w.as_str()))
-        .is_some_and(|w| COMMAND_OPENINGS.contains(&w.as_str()))
+    let words: Vec<String> = voice_assistant::dialog::words(text);
+    let first = words.iter().find(|w| !REQUEST_FILLER.contains(&w.as_str()) && !COMMAND_POLITE.contains(&w.as_str()));
+    if first.is_some_and(|w| COMMAND_OPENINGS.contains(&w.as_str())) {
+        return true;
+    }
+    words.len() <= HOUSE_COMMAND_MOST_WORDS
+        && words.iter().any(|w| HOUSE_THINGS.contains(&w.as_str()))
+        && first.is_some_and(|w| !TALK_OPENINGS.contains(&w.as_str()))
 }
 
 /// Words in a follow-up without the name, past which it has to open like a request: a long
@@ -350,6 +381,22 @@ mod tests {
         assert!(!sounds_like_a_command("Tell me a joke."));
         assert!(!sounds_like_a_command("How are you feeling?"));
         assert!(!sounds_like_a_command("I feel sick."));
+        assert!(sounds_like_a_command("Of all the lights."));
+        assert!(sounds_like_a_command("The kitchen lamp."));
+        assert!(!sounds_like_a_command("What's your favourite song?"));
+        assert!(!sounds_like_a_command("I love this music."));
+        assert!(!sounds_like_a_command("The soft glow of the lights in the evening is nice."));
+    }
+
+    #[test]
+    fn fragments_after_the_wake_word() {
+        assert!(a_fragment("Wow."));
+        assert!(a_fragment("So"));
+        assert!(a_fragment("And then"));
+        assert!(a_fragment("Oh, um."));
+        assert!(a_fragment("Increases"));
+        assert!(!a_fragment("I'm bored."));
+        assert!(!a_fragment("Tell me a joke."));
     }
 
     #[test]

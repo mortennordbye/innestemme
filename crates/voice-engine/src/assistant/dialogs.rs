@@ -1689,6 +1689,25 @@ fn a_sound_after_a_wake_word_with_the_name_gets_no_reply() {
     assert_eq!(said(dialog.say("give me a cookie recipe")), "Perhaps a nice cup of chamomile tea would be soothing.");
 }
 
+/// 29 and 30 November 2026: a pause after "Hey Jarvis" cut the turn. "Wow." got tea talk and
+/// "So" a Mozart concerto from the chat model; "Of all the lights." got "The soft amber glow of the
+/// floor lamps". A scrap gets no reply, a cut command a sorry, and neither reaches the chat model.
+#[test]
+fn a_cut_request_after_a_wake_word_does_not_reach_the_chat_model() {
+    let chat = FakeChat::new("The sheer resilience of a good cup of tea is quite something.");
+    let mut dialog = chat.dialog(None);
+    dialog.worker.conversation.wake = Some(Wake { at: Instant::now() - Duration::from_secs(2), named: Some(true) });
+    assert_eq!(dialog.say("Wow."), None);
+    assert_eq!(dialog.say("So"), None);
+    assert_eq!(dialog.say("And then"), None);
+    assert_eq!(said(dialog.say("Of all the lights.")), "Sorry, I didn't get that.");
+    assert!(chat.asked.lock().unwrap().is_empty());
+    assert_eq!(
+        said(dialog.say("give me a cookie recipe")),
+        "The sheer resilience of a good cup of tea is quite something."
+    );
+}
+
 #[test]
 fn open_talk_after_a_wake_word_without_the_name_is_the_room() {
     let chat = FakeChat::new("Indeed.");
