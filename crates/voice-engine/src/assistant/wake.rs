@@ -14,7 +14,7 @@ use voice_proto::SAMPLE_RATE;
 use crate::activity::Outcome;
 use crate::unhandled::Reason;
 
-use super::follow_up::{only_sounds, sounds_like_a_request};
+use super::follow_up::{a_fragment, sounds_like_a_request};
 use super::hush::Hushed;
 use super::{AssistantEvent, Job, Wake, Worker, FOLLOW_UP};
 
@@ -237,9 +237,9 @@ impl Worker {
         if length < WAKE_TAIL_LONGEST && began.is_none_or(|began| began < woken + WAKE_TAIL) {
             return;
         }
-        // A breath after the wake word: the device still listens for the request.
-        if only_sounds(text) {
-            info!(text, "only sounds; no reply");
+        // A breath or a scrap after the wake word: the device still listens for the request.
+        if a_fragment(text) {
+            info!(text, "a fragment; no reply");
             return;
         }
         // A long stretch of words after a wake is the TV or a conversation, not a request: no reply

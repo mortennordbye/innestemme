@@ -153,7 +153,11 @@ conversation can go on. Such a reply has at most 12 words, a sentence said twice
 echo filter does. Only one such reply in a row goes on: after it, the name is needed again, as the TV in each
 follow-up window kept a chat going for 3 to 6 answers (27 Nov). Words that open like a command for the house
 ("turn", "switch", "play", "pause", "volume", ...) and that no rule takes never go to the chat model, which would
-pretend to do them; the answer is "Sorry, I didn't get that." In such a conversation an echo is a run of words from the end of the answer ("Sir.", "Reality of this
+pretend to do them; the answer is "Sorry, I didn't get that." The same goes for a sentence of at most 5 words that
+names a thing of the house (lights, lamp, music, TV, volume, ...) and does not open like talk ("Of all the lights."
+was "turn off all the lights" with its opening cut, 29 Nov). A scrap after the wake word, at most one word besides
+fillers and sounds ("Wow.", "So", "And then"), is a turn that a pause cut short: it gets no reply (log `a fragment;
+no reply`), and the rest of the request comes as the next utterance. A short reply in a chat is not a scrap. In such a conversation an echo is a run of words from the end of the answer ("Sir.", "Reality of this
 home."), not any of the words said lately, as a chat answer has so many that "Tell me." counted as one. The prompt gives the model a personality
 with examples of its manner: with rules alone, Gemma refused recipes and said it had no preferences. A
 phone or Assist gets the answer as words. When the model is down, the rules' fallback answers. Once a minute in

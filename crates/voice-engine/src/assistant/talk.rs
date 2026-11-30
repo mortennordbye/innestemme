@@ -327,6 +327,7 @@ impl Worker {
             && self.awaiting().is_none()
             && !super::follow_up::sounds_like_a_command(request)
             && !super::follow_up::only_sounds(request)
+            && (!super::follow_up::a_fragment(request) || self.talk_reply(request))
             // A wake counts once its name check said yes: most wakes are the TV, and while the check
             // is pending `unnamed` is false.
             && (named || conversation.wake_named() == Some(true) || self.talk_reply(request))
