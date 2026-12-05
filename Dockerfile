@@ -5,7 +5,7 @@
 # Runs on the build machine's own architecture and cross-compiles to x86-64, so a build on an
 # arm64 host does not go through emulation.
 # sherpa-onnx (the Parakeet listener) is a static C++ library: linking it needs the target's libstdc++.
-FROM --platform=$BUILDPLATFORM rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS chef
+FROM --platform=$BUILDPLATFORM rust:1.100.0-bookworm@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf3248716043fd7ae86dac7f41b94 AS chef
 ARG BUILDARCH
 WORKDIR /src
 # The toolchain and target-cpu settings come first: dependencies compiled without them would be
