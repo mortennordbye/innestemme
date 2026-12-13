@@ -1,4 +1,4 @@
-.PHONY: help tools setup build piper piper-stop kokoro ollama firmware firmware-flash assistant satellite log test lint clean-build
+.PHONY: help tools guard setup build piper piper-stop kokoro ollama firmware firmware-flash assistant satellite log test lint clean-build
 
 # The assistant target runs Whisper on the Mac GPU; see README "Local voice assistant".
 FEATURES := voice-engine/metal
@@ -34,7 +34,11 @@ setup: build
 	./target/release/voice-engine --processor assistant --stt-gpu --download-only
 	@echo "setup done; run: make assistant"
 
-build: tools
+# Each build profile stays under 8 GB (scripts/target-guard.sh): cargo never deletes old artifacts.
+guard:
+	@scripts/target-guard.sh
+
+build: tools guard
 	cargo build --release -p voice-engine -p voice-client -p voice-bench --features $(FEATURES)
 
 # Piper speech over Wyoming, the same server Home Assistant's Piper add-on runs. Voices are cached.
@@ -84,10 +88,10 @@ firmware-flash:
 log:
 	tail -f target/assistant.log
 
-test:
+test: guard
 	cargo test --workspace
 
-lint:
+lint: guard
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo clippy --workspace --all-targets --features $(FEATURES) -- -D warnings
 

@@ -33,6 +33,10 @@ checkout() {
   fi
 }
 
+# Each build tree is 1.7 GB: gone once the outputs are written, unless KEEP_BUILDS=1 (quicker
+# reruns while working on the rules). make clean-build removes kept ones.
+[ "${KEEP_BUILDS:-}" = 1 ] || trap 'rm -rf "$OUT"/base-target "$OUT"/other-target' EXIT
+
 checkout "$BASE" base
 build "$ROOT/$OUT/base" base
 if [ -n "$OTHER" ]; then
