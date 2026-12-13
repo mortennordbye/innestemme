@@ -349,6 +349,10 @@ struct Worker {
     /// The request being answered was said to the assistant: with its name, or after a wake word
     /// with the name. Only such a request, or one that is not room talk, answers "Remember what?".
     request_addressed: bool,
+    /// The request being answered was said with the name but is not shaped like talk ("Proposal
+    /// cat.", "Push and bats."): what no rule takes in it was misheard, and gets a sorry, not the
+    /// chat model.
+    request_unclear: bool,
     persona: Option<Persona>,
     /// Renders speech ahead of time, when there is a speech cache.
     render: Option<RenderAhead>,
@@ -821,9 +825,15 @@ impl Worker {
         }
         self.busy.store(true, Relaxed);
         self.request_addressed = addressed || (self.conversation.wake.is_some() && !unnamed);
+        self.request_unclear = unknown
+            && self.config.talk.is_some()
+            && (addressed || named_wake)
+            && !self.in_talk()
+            && !voice_assistant::talk::said_to_someone(&request);
         self.request_audio = audio.to_vec();
         self.answer(&request, heard.lang, start);
         self.request_audio.clear();
+        self.request_unclear = false;
     }
 
     /// "Leaving.", "You're leaving." are the leaving routine only when said to the assistant: with
@@ -1029,7 +1039,8 @@ impl Worker {
         }
         let small_talk = matches!(intent, Intent::SmallTalk(kind) if kind != voice_assistant::smalltalk::Chat::Goodbye);
         let to_model = intent == Intent::Unknown || (small_talk && self.talking_with_model());
-        if intent == Intent::Unknown && self.config.llm.is_none() && follow_up::sounds_like_a_command(text) {
+        let misheard = follow_up::sounds_like_a_command(text) || self.request_unclear;
+        if intent == Intent::Unknown && self.config.llm.is_none() && misheard {
             self.unhandled(Reason::Unknown, text, None);
             let sorry = if lang == Lang::Norwegian {
                 "Beklager, det fikk jeg ikke med meg."

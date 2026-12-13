@@ -262,6 +262,7 @@ impl Worker {
             notes_said: Vec::new(),
             previewing: false,
             request_addressed: false,
+            request_unclear: false,
             persona: None,
             render: None,
             lead_turn: 0,
@@ -1805,7 +1806,7 @@ fn open_talk_after_small_talk_goes_on_without_the_name() {
 fn a_chat_goes_on_without_the_name_for_one_reply() {
     let chat = FakeChat::new("Indeed, sir.");
     let mut dialog = chat.dialog(None);
-    assert_eq!(said(dialog.say("Jarvis, easy things cut off the east.")), "Indeed, sir.");
+    assert_eq!(said(dialog.say("Jarvis, do you like the east?")), "Indeed, sir.");
     assert_eq!(said(dialog.say("Hi Moscasia. Hi Scott.")), "Indeed, sir.");
     assert_eq!(dialog.say("Sama Sam."), None);
     assert_eq!(chat.asked.lock().unwrap().len(), 2);
@@ -1845,15 +1846,66 @@ fn a_misheard_command_does_not_go_to_the_chat_model() {
 }
 
 /// 27 November 2026: "Cole it's a very flaxy deck outside." from the TV after the weather was
-/// answered by the chat model, and the TV's next words went on with it.
+/// answered by the chat model, and the TV's next words went on with it. Only words shaped like talk
+/// to it go on now, and only one reply.
 #[test]
 fn after_a_skill_answer_one_reply_goes_to_the_chat_model() {
     let chat = FakeChat::new("Quite so, sir.");
     let mut dialog = chat.dialog(None);
     assert_eq!(said(dialog.say("Jarvis, what time is it")), time_of_day(Lang::English));
-    assert_eq!(said(dialog.say("Cole it's a very flaxy deck outside.")), "Quite so, sir.");
+    assert_eq!(dialog.say("Cole it's a very flaxy deck outside."), None);
+    assert_eq!(said(dialog.say("I'm freezing out here.")), "Quite so, sir.");
     assert_eq!(dialog.say("Other in this climate."), None);
     assert_eq!(chat.asked.lock().unwrap().len(), 1);
+}
+
+/// 6-13 December 2026: each of the 11 spoken chat answers went to words nobody said to it.
+/// "Okay." after good night got "Say: what would you like to discuss next?", "Mm-hmm." after the
+/// camera answer "Perhaps a good book would improve your spirits.", "It worked, let's go." the
+/// scent of coffee.
+#[test]
+fn an_acknowledgement_or_the_room_after_an_answer_gets_no_chat_reply() {
+    let chat = FakeChat::new("Perhaps a good book would improve your spirits.");
+    let mut dialog = chat.dialog(None);
+    for heard in
+        ["Okay.", "Mm-hmm.", "Um nice one.", "I suppose.", "It worked, let's go.", "Will be a function of that."]
+    {
+        assert_eq!(said(dialog.say("Jarvis, what time is it")), time_of_day(Lang::English));
+        assert_eq!(dialog.say(heard), None, "{heard}");
+    }
+    assert!(chat.asked.lock().unwrap().is_empty());
+}
+
+/// 6-13 December 2026: misheard words after "Hey Jarvis" got a meaning from the chat model:
+/// "Proposal cat." "Cats are creatures of mystery and comfort.", "So maybe there's a small"
+/// chamomile tea. They get the sorry a misheard command gets.
+#[test]
+fn misheard_words_with_the_name_get_a_sorry_not_the_chat_model() {
+    let chat = FakeChat::new("Perhaps a soothing cup of chamomile tea would be agreeable.");
+    let mut dialog = chat.dialog(None);
+    assert_eq!(said(dialog.say("Jarvis, proposal cat.")), "Sorry, I didn't get that.");
+    dialog.worker.conversation.wake = Some(Wake { at: Instant::now() - Duration::from_secs(2), named: Some(true) });
+    assert_eq!(said(dialog.say("So maybe there's a small")), "Sorry, I didn't get that.");
+    assert!(chat.asked.lock().unwrap().is_empty());
+    // Talk shaped like talk still goes to it.
+    assert_eq!(
+        said(dialog.say("Jarvis, do you like tea?")),
+        "Perhaps a soothing cup of chamomile tea would be agreeable."
+    );
+}
+
+/// In a chat, an acknowledgement is a reply only to a question the model asked.
+#[test]
+fn an_acknowledgement_in_a_chat_answers_only_a_question() {
+    let chat = FakeChat::new("Coltrane, mostly.");
+    let mut dialog = chat.dialog(None);
+    assert!(dialog.say("Jarvis, do you like jazz?").is_some());
+    assert_eq!(dialog.say("Okay."), None);
+    let chat = FakeChat::new("Shall I tell you about Coltrane?");
+    let mut dialog = chat.dialog(None);
+    assert!(dialog.say("Jarvis, do you like jazz?").is_some());
+    assert!(dialog.say("Yes.").is_some());
+    assert_eq!(chat.asked.lock().unwrap().len(), 2);
 }
 
 /// 22 November 2026: "Sir." from the end of "What sort of cookies are you in the mood for, sir?"
