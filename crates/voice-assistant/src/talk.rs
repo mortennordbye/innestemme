@@ -278,7 +278,8 @@ const EXAMPLES: &[(&str, &str)] = &[
     ("Do you like jazz?", "Very much, sir. Late-night Coltrane is my weakness."),
     // Two of four examples were about feelings ("Are you happy?", "I don't feel well."), and words
     // without a clear topic got comfort: tea, poetry, "a good book would improve your spirits"
-    // (6-13 Dec, 5 of 11 answers).
+    // (6-13 Dec, 5 of 11 answers). talk_eval on 13 Dec, 14 of those words: 7 comfort answers before,
+    // 1 after; with "I feel sick." back as an example, 8.
     ("How long do I boil an egg?", "About seven minutes for a firm yolk, sir, six if you like it soft."),
     ("What do you think of Mondays?", "A necessary evil, sir. I recommend strong coffee and low expectations."),
     // Misheard words were given a meaning: "Proposal cat." got "Cats are creatures of mystery and
