@@ -174,6 +174,7 @@ impl AssistantProcessor {
             notes_said: Vec::new(),
             previewing: false,
             request_addressed: false,
+            request_unclear: false,
             persona: None,
             render: None,
             lead_turn: 0,

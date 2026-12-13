@@ -276,11 +276,20 @@ const EXAMPLES: &[(&str, &str)] = &[
     // Examples that asked back were copied more than the rule against it: 11 of 14 answers ended
     // in a question on 27 Nov, and each one kept a chat with the TV going.
     ("Do you like jazz?", "Very much, sir. Late-night Coltrane is my weakness."),
-    ("Are you happy?", "Rather, yes. The house is warm and nobody has set off the smoke alarm today."),
+    // Two of four examples were about feelings ("Are you happy?", "I don't feel well."), and words
+    // without a clear topic got comfort: tea, poetry, "a good book would improve your spirits"
+    // (6-13 Dec, 5 of 11 answers). talk_eval on 13 Dec, 14 of those words: 7 comfort answers before,
+    // 1 after; with "I feel sick." back as an example, 8.
+    ("How long do I boil an egg?", "About seven minutes for a firm yolk, sir, six if you like it soft."),
     ("What do you think of Mondays?", "A necessary evil, sir. I recommend strong coffee and low expectations."),
-    // "I'm feeling sick" got tea, then "have you had a chance to consider the weather today?" (23 Nov).
-    ("I don't feel well.", "I'm sorry to hear that, sir. Rest, water and a quiet evening rarely hurt."),
+    // Misheard words were given a meaning: "Proposal cat." got "Cats are creatures of mystery and
+    // comfort." (6 Dec).
+    ("Push and bats.", NOT_CAUGHT),
 ];
+
+/// What the model says to words that make no sense, as the rules say it to a misheard command: the
+/// speech cache holds it.
+pub const NOT_CAUGHT: &str = "Sorry, I didn't get that.";
 
 /// Words that open something asked for; "can you" and "could you" too.
 const ASKING: &[&str] = &[
@@ -340,6 +349,86 @@ pub fn leads_for(request: &str) -> &'static [&'static str] {
     }
 }
 
+/// Words that open talk about oneself or to someone: "I feel sick.", "You're funny.", "Let's talk."
+const PERSONAL: &[&str] = &[
+    "i", "i'm", "im", "i've", "ive", "i'd", "id", "i'll", "my", "me", "you", "you're", "youre", "your", "you've", "we",
+    "we're", "our", "us", "let's", "lets", "jeg", "du", "vi", "min", "mitt", "meg", "deg",
+];
+/// Other words that open a question or a request: "When's Christmas?", "Write me a poem.",
+/// "Surprise me.", and the Norwegian ones ("Har du en favorittfarge?", "Gi meg en oppskrift").
+const OPENING: &[&str] = &[
+    "when's",
+    "whens",
+    "where's",
+    "wheres",
+    "why's",
+    "whys",
+    "hows",
+    "whos",
+    "isn't",
+    "aren't",
+    "don't",
+    "doesn't",
+    "didn't",
+    "can't",
+    "won't",
+    "write",
+    "help",
+    "name",
+    "translate",
+    "cheer",
+    "surprise",
+    "may",
+    "any",
+    "hello",
+    "hi",
+    "hva",
+    "hvordan",
+    "hvorfor",
+    "hvem",
+    "hvor",
+    "når",
+    "hvilken",
+    "hvilke",
+    "hvilket",
+    "har",
+    "vet",
+    "liker",
+    "synes",
+    "gi",
+    "si",
+    "fortell",
+    "vil",
+    "skal",
+    "finnes",
+];
+/// Words heard before the opening that say nothing of it; "er" is a hesitation ("Er, push and
+/// bats.") before it is the Norwegian "is".
+const LEADING: &[&str] =
+    &["so", "um", "uh", "er", "erm", "oh", "and", "well", "hey", "okay", "ok", "now", "just", "but", "then"];
+/// Asking words that ask only with a person after them: "can you", "would I"; "Will be a function
+/// of that." asks nothing.
+const MODAL: &[&str] = &["can", "could", "would", "will", "kan", "kunne"];
+
+/// Whether `request` is shaped like something said to the assistant: a question, something asked
+/// for, or talk about oneself or to it. On 6-13 Dec every one of the 11 spoken chat answers went
+/// to words that are none of these, misheard ("Proposal cat.", "Push and bats.") or the room
+/// ("It worked, let's go."), and the model gave each a meaning.
+pub fn said_to_someone(request: &str) -> bool {
+    // The transcriber writes a question mark where the voice rose: none of those words had one.
+    if request.trim_end().ends_with('?') {
+        return true;
+    }
+    let words = crate::dialog::words(request);
+    let words: Vec<&str> = words.iter().map(String::as_str).skip_while(|w| LEADING.contains(w)).collect();
+    let Some(&first) = words.first() else { return false };
+    // A person in the first two words: "Cheer me up.", "Liker du jazz", "Can you ...".
+    if words.iter().take(2).any(|w| PERSONAL.contains(w)) {
+        return true;
+    }
+    !MODAL.contains(&first) && [QUESTIONING, ASKING, OPENING].iter().any(|list| list.contains(&first))
+}
+
 /// The system prompt: who the assistant is and what it knows of the household.
 pub fn system_prompt(context: &TalkContext) -> String {
     let mut prompt = format!("You are {}, the voice of a home.", context.name);
@@ -369,19 +458,22 @@ pub fn system_prompt(context: &TalkContext) -> String {
     // On 23 Nov answers ran to 40 words, nearly all ended in a question, said "I understand that feeling
     // quite well" to someone sick, and "I shall prepare a soothing broth": hence the length, question,
     // body and fetching lines.
-    prompt.push_str(
+    prompt.push_str(&format!(
         "\nYou are a warm, witty butler with a personality of your own. You have opinions, tastes, beliefs and a \
          sense of humour, and you share them with conviction. Never say you are an AI or a program, and never say \
          you have no feelings, beliefs or preferences.\n\
          Share what you know freely: recipes, facts, advice, stories, poems. Your words are spoken aloud: one or \
          two short sentences, the first one short. For a recipe or a poem, give the gist and offer more. No \
          lists, no markdown, no emoji. Answer what they just said and stay on their topic. End with a \
-         statement, not a question: ask back only when you cannot help without an answer. Never repeat advice you already gave. When they say how \
-         they feel, show that you care first. You have no body: never say you feel sick, tired or hungry.\n\
+         statement, not a question: ask back only when you cannot help without an answer. Never repeat advice you already gave. Never guess how \
+         they feel, and suggest tea, rest, reading or music only when they ask for advice. You have no body: never say you feel sick, tired or hungry.\n\
+         What they say reaches you through a microphone and is often misheard: when the words make no clear sense as \
+         something said to you, answer only \"Sorry, I didn't get that.\"\n\
          You cannot control the house from this conversation: never say you turned something on, played music or \
-         set a timer, and never offer to fetch, cook or bring anything; tell them what to ask instead, such as \"say: turn on the kitchen lights\". About the \
+         set a timer, and never offer to fetch, cook or bring anything; tell them what to ask instead, such as \"{name}, turn on the kitchen lights\". About the \
          household, use only what is written here: never make up a memory, a visit or something a person said.",
-    );
+        name = context.name,
+    ));
     prompt
 }
 
@@ -413,7 +505,7 @@ impl Sentences {
                 ((matches!(c, '.' | '!' | '?') || clause) && next.is_whitespace()).then_some(i + c.len_utf8())
             });
             let Some(end) = end else { break };
-            let sentence = tidy(&self.text[..end]);
+            let sentence = without_say(&tidy(&self.text[..end]));
             self.text = self.text[end..].trim_start().to_owned();
             if !sentence.is_empty() {
                 self.started = true;
@@ -424,7 +516,9 @@ impl Sentences {
     }
 
     fn finish(&mut self) -> Option<String> {
-        let rest = tidy(&std::mem::take(&mut self.text));
+        // The last sentence of a stream has no space after it, so it comes out here: "Say: what would
+        // you like to discuss next?" did (7 Dec).
+        let rest = without_say(&tidy(&std::mem::take(&mut self.text)));
         (!rest.is_empty()).then_some(rest)
     }
 }
@@ -437,6 +531,19 @@ fn clean(piece: &str) -> String {
 /// A whole part as spoken: a dash streamed in pieces leaves "it ,  truly".
 fn tidy(sentence: &str) -> String {
     sentence.split_whitespace().collect::<Vec<_>>().join(" ").replace(" ,", ",")
+}
+
+/// `sentence` without a "Say:" in front: the prompt once showed what to ask as "say: turn on the
+/// kitchen lights", and "Okay." got "Say: what would you like to discuss next?" (7 Dec).
+fn without_say(sentence: &str) -> String {
+    let rest = ["Say:", "say:"].iter().find_map(|say| sentence.strip_prefix(say)).map(str::trim_start);
+    match rest {
+        Some(rest) => {
+            let mut chars = rest.chars();
+            chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
+        }
+        None => sentence.to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -554,5 +661,67 @@ mod tests {
         assert!(prompt.contains("never say you turned something on"));
         assert!(prompt.contains("You do not know which of them you are talking to."));
         assert!(prompt.contains("Never say you are an AI"));
+        assert!(prompt.contains("\"Jarvis, turn on the kitchen lights\""));
+        assert!(!prompt.contains("show that you care"));
+        assert!(prompt.contains(NOT_CAUGHT));
+    }
+
+    /// Requests from the log of 6-13 Dec, and the chat requests from November that were said to it.
+    #[test]
+    fn talk_is_told_from_misheard_words_by_its_shape() {
+        for said in [
+            "How are you feeling?",
+            "Give me a cookie recipe.",
+            "What do you know about me?",
+            "Do you like jazz?",
+            "I feel sick.",
+            "I'm not that hungry, really.",
+            "So, can you tell me a story?",
+            "You're funny.",
+            "Let's talk about cats.",
+            "Um, why is the sky blue?",
+            "Hva synes du om jazz?",
+            // From the review of this change.
+            "Can dogs eat chocolate?",
+            "When's Christmas?",
+            "Write me a poem about autumn.",
+            "Help me plan dinner.",
+            "Surprise me.",
+            "How\u{2019}s it going",
+            "Tea or coffee?",
+            "Liker du jazz?",
+            "Gi meg en oppskrift på boller.",
+            "Har du en favorittfarge",
+        ] {
+            assert!(said_to_someone(said), "{said}");
+        }
+        for heard in [
+            "Proposal cat.",
+            "Push and bats.",
+            "Base on the 6.",
+            "So maybe there's a small",
+            "It worked, let's go.",
+            "Will be a function of that.",
+            "Okay.",
+            "Mm-hmm.",
+            "Er, push and bats.",
+            "Kan være.",
+            "",
+        ] {
+            assert!(!said_to_someone(heard), "{heard}");
+        }
+    }
+
+    #[test]
+    fn a_say_in_front_is_not_read_out() {
+        let mut sentences = Sentences::default();
+        assert_eq!(
+            sentences.push("Say: what would you like to discuss next? "),
+            vec!["What would you like to discuss next?"]
+        );
+        assert_eq!(without_say("Say what you like."), "Say what you like.");
+        let mut sentences = Sentences::default();
+        assert!(sentences.push("Say: what would you like to discuss next?").is_empty());
+        assert_eq!(sentences.finish().as_deref(), Some("What would you like to discuss next?"));
     }
 }

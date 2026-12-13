@@ -115,8 +115,26 @@ const REQUEST_FILLER: &[&str] =
     &["hey", "hi", "ok", "okay", "please", "so", "um", "uh", "oh", "and", "now", "just", "hei", "kjære"];
 
 /// Sounds, not words: what Parakeet hears in a breath or the end of the wake word.
-const SOUNDS: &[&str] =
-    &["oh", "ah", "uh", "um", "umm", "hm", "hmm", "mm", "mhm", "er", "erm", "eh", "huh", "ooh", "aah"];
+/// "Mm-hmm." is heard as one word without its dash.
+const SOUNDS: &[&str] = &[
+    "oh", "ah", "uh", "um", "umm", "hm", "hmm", "hmmm", "mm", "mmm", "mhm", "mmhmm", "mhmm", "uhhuh", "er", "erm",
+    "eh", "huh", "ooh", "aah",
+];
+
+/// Words that only take in what was said: "Okay.", "I suppose.", "Nice one." after an answer got a
+/// chat answer each (6-13 Dec): "Say: what would you like to discuss next?"
+const ACKNOWLEDGING: &[&str] = &[
+    "okay", "ok", "yeah", "yes", "yep", "yup", "yah", "ya", "no", "nope", "nah", "right", "alright", "all", "sure",
+    "cool", "nice", "great", "good", "fine", "perfect", "awesome", "lovely", "wow", "got", "it", "i", "see", "suppose",
+    "guess", "one", "fair", "enough", "exactly", "true", "indeed", "agreed", "that's", "thats", "very", "well", "so",
+    "oh", "ah", "then",
+];
+
+/// Whether `text` only takes in what was said, with no word of its own: an acknowledgement.
+pub(super) fn an_acknowledgement(text: &str) -> bool {
+    let words = voice_assistant::dialog::words(text);
+    !words.is_empty() && words.iter().all(|w| ACKNOWLEDGING.contains(&w.as_str()) || SOUNDS.contains(&w.as_str()))
+}
 
 /// Whether `text` holds only sounds. "Hey Jarvis" and a breath was heard as "Oh", and the chat
 /// model answered it with chamomile tea (28 Nov).
@@ -397,6 +415,19 @@ mod tests {
         assert!(a_fragment("Increases"));
         assert!(!a_fragment("I'm bored."));
         assert!(!a_fragment("Tell me a joke."));
+    }
+
+    #[test]
+    fn acknowledgements_after_an_answer() {
+        for heard in
+            ["Okay.", "Mm-hmm.", "Um nice one.", "I suppose.", "Yeah, cool.", "I see.", "That's good.", "Got it."]
+        {
+            assert!(an_acknowledgement(heard), "{heard}");
+        }
+        for said in ["I'm bored.", "Tell me a joke.", "Okay, what about tomorrow?", "Yes please, the kitchen.", ""] {
+            assert!(!an_acknowledgement(said), "{said}");
+        }
+        assert!(only_sounds("Mm-hmm."));
     }
 
     #[test]

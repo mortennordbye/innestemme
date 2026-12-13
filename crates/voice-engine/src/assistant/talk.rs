@@ -331,6 +331,8 @@ impl Worker {
             // A wake counts once its name check said yes: most wakes are the TV, and while the check
             // is pending `unnamed` is false.
             && (named || conversation.wake_named() == Some(true) || self.talk_reply(request))
+            // Said to it by the name, words not shaped like talk get a sorry, not the model.
+            && (self.in_talk() || talk::said_to_someone(request))
     }
 
     /// Stops a run begun on a draft that no answer took.
@@ -351,20 +353,25 @@ impl Worker {
     /// Words without the name in the follow-up window that go on with the conversation: after an
     /// answer of the chat model's ("Tired. Long day." after "And you?"), or after any answer to a
     /// request said with the name ("I feel sick." after the morning briefing, 23 Nov). Short, and
-    /// not that answer heard back.
+    /// not that answer heard back. An acknowledgement ("Okay.", "Mm-hmm.") is no reply unless the
+    /// model asked something; after a skill's answer only words shaped like talk to it are, as
+    /// "It worked, let's go." got "The scent of freshly brewed coffee ..." (10 Dec).
     pub(super) fn talk_reply(&self, heard: &str) -> bool {
         let short = words_said_once(heard) <= TALK_REPLY_WORDS;
         if self.conversation.turns_unnamed >= TALK_REPLIES_UNNAMED {
             return false;
         }
+        let acknowledged = super::follow_up::an_acknowledgement(heard);
         if self.in_talk() {
-            return short && !self.tail_echo(heard);
+            let asked =
+                self.conversation.history.back().is_some_and(|(_, turn)| turn.assistant.trim_end().ends_with('?'));
+            return short && !self.tail_echo(heard) && (asked || !acknowledged);
         }
         let after_named = self.config.talk.is_some()
             && self.conversation.follow_up()
             && self.conversation.wake.is_none()
             && self.conversation.window_named;
-        after_named && short && !self.echo(heard)
+        after_named && short && !self.echo(heard) && !acknowledged && talk::said_to_someone(heard)
     }
 
     /// The chat model's words for whoever is speaking now.
