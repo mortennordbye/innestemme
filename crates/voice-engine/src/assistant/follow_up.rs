@@ -200,12 +200,26 @@ pub(super) fn room_talk(text: &str) -> bool {
     text.split_whitespace().count() > FOLLOW_UP_MOST_WORDS && !sounds_like_a_request(text)
 }
 
-/// Whether a sentence of `text` that is a weather request opens like a request: after a wake
-/// without the name, "What do you like about pork? It's cold! Should I come here?" from the TV got
-/// the weather (6 Dec).
+/// Openings of a remark about the weather rather than a question about it: "It's cold!".
+const REMARK_OPENINGS: &[&str] = &[
+    "it's", "its", "it", "that's", "thats", "that", "this", "there's", "i", "i'm", "im", "we", "we're", "you",
+    "you're", "they", "they're", "he", "he's", "she", "she's", "my", "our", "his", "her", "their",
+];
+/// Words heard before an opening that say nothing of it.
+const REMARK_FILLER: &[&str] = &["well", "so", "oh", "and", "but", "yeah", "um", "uh", "now"];
+
+/// Whether a sentence of `text` that is a weather request is not a remark: after a wake without the
+/// name, the TV's "What do you like about pork? It's cold! Should I come here?" got the weather
+/// (6 Dec). "Weather?" and "Blir det regn i helgen?" are asked.
 pub(super) fn weather_asked(text: &str) -> bool {
+    let remark = |sentence: &str| {
+        voice_assistant::dialog::words(sentence)
+            .iter()
+            .find(|w| !REMARK_FILLER.contains(&w.as_str()))
+            .is_some_and(|w| REMARK_OPENINGS.contains(&w.as_str()))
+    };
     text.split_inclusive(['.', '?', '!'])
-        .any(|sentence| matches!(intent::parse(sentence), Intent::Weather { .. }) && sounds_like_a_request(sentence))
+        .any(|sentence| matches!(intent::parse(sentence), Intent::Weather { .. }) && !remark(sentence))
 }
 
 /// Whether unrecognised speech opens like a request at all.
@@ -436,6 +450,20 @@ mod tests {
             assert!(!an_acknowledgement(said), "{said}");
         }
         assert!(only_sounds("Mm-hmm."));
+    }
+
+    #[test]
+    fn weather_asked_or_remarked() {
+        for asked in
+            ["Weather?", "weather tomorrow", "Is it cold outside?", "Blir det regn i helgen?", "Rain tomorrow?"]
+        {
+            assert!(weather_asked(asked), "{asked}");
+        }
+        for remark in
+            ["What do you like about pork? It's cold! Should I come here?", "Well, it's raining.", "I'm cold."]
+        {
+            assert!(!weather_asked(remark), "{remark}");
+        }
     }
 
     #[test]

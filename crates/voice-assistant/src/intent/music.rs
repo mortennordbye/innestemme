@@ -502,8 +502,9 @@ fn music_core(words: &[String]) -> Option<MusicCommand> {
     if about_music && (has("stop") || has("stopp")) {
         return Some(MusicCommand::Stop);
     }
-    // "Put the music on hold" (9 Dec).
-    if has("pause") || (about_music && ["off", "av", "hold"].iter().any(|w| has(w))) {
+    // "Put the music on hold" (9 Dec), "hold the music"; not "hold on, skip this song".
+    let on_hold = words.windows(2).any(|p| (p[0] == "on" && p[1] == "hold") || (p[0] == "hold" && p[1] == "the"));
+    if has("pause") || (about_music && (on_hold || ["off", "av"].iter().any(|w| has(w)))) {
         return Some(MusicCommand::Pause);
     }
     if has("resume") || has("unpause") || (about_music && ["continue", "fortsett", "start"].iter().any(|w| has(w))) {
@@ -550,7 +551,8 @@ fn music_core(words: &[String]) -> Option<MusicCommand> {
     let next = has("next") || has("neste");
     // "Change songs.", and "Escape Song." for "skip song" (8 Dec).
     let song = ["song", "songs", "track", "tracks"].iter().any(|w| has(w));
-    let change = ["change", "escape"].iter().any(|w| has(w)) && song && words.len() <= 4;
+    // Not "change song to Hello": a song is named.
+    let change = ["change", "escape"].iter().any(|w| has(w)) && song && words.len() <= 4 && !has("to");
     if has("skip") || change || (next && !about_when && (about_music || skip_verb || words.len() <= 3)) {
         return Some(MusicCommand::Next);
     }
@@ -560,7 +562,9 @@ fn music_core(words: &[String]) -> Option<MusicCommand> {
     const VOLUME: &[&str] = &["volume", "volumet", "sound", "lyd", "lyden", "turn", "skru", "music", "musikken"];
     // "It" only right after a verb ("set it to 40 percent"): "Before it leaves up these pictures,
     // right?" set the volume up (11 Dec), "... a green of it for error, he allowed 30 percent" to 32.
-    const IT_VERBS: &[&str] = &["turn", "set", "put", "crank", "pump", "bring", "skru", "sett"];
+    const IT_VERBS: &[&str] = &[
+        "turn", "set", "put", "crank", "pump", "bring", "make", "bump", "dial", "take", "knock", "get", "skru", "sett",
+    ];
     let is_volume = |i: usize| {
         VOLUME.contains(&words[i].as_str()) || (words[i] == "it" && i > 0 && IT_VERBS.contains(&words[i - 1].as_str()))
     };
@@ -688,6 +692,13 @@ mod tests {
         assert_eq!(music("Before it leaves up these pictures, right?"), None);
         assert_eq!(music("set it to 40 percent"), Some(VolumeTo(40)));
         assert_eq!(music("crank it up"), Some(Louder));
+        assert_eq!(music("bump it up"), Some(Louder));
+        assert_eq!(music("make it 30 percent"), Some(VolumeTo(30)));
+        assert_eq!(music("dial it down"), Some(Quieter));
+        assert_eq!(music("hold on, skip this song"), Some(Next));
+        assert_eq!(music("hold on, turn the music down"), Some(Quieter));
+        assert_eq!(music("hold the music"), Some(Pause));
+        assert_ne!(music("change song to Hello"), Some(Next));
         assert_eq!(music("previous song"), Some(Previous));
         assert_eq!(music("turn it up"), Some(Louder));
         assert_eq!(music("louder"), Some(Louder));
