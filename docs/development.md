@@ -123,18 +123,22 @@ should be all `same` with no calls that differ; answers with the time of day are
 ### The golden intent corpus
 
 The text rules have a check of their own that covers more requests than a day of audio: every text the live
-engine heard (its `heard` lines in Loki, as far back as Loki keeps them), plus every catalogue example, goes
-through `intent::parse` on two builds, and the `Debug` output must be the same.
+engine heard (its `heard` lines in Loki), plus every catalogue example, goes through `intent::parse` and the word
+filters on two builds, and the output must be the same. Loki keeps about 7 days, but `fetch.sh` adds to the texts
+already in `target/corpus/heard.txt`, so run it weekly and the corpus keeps growing.
 
 ```
 kubectl --context admin@genesis -n monitoring port-forward svc/loki 3100:3100 &
-bash scripts/corpus/fetch.sh          # target/corpus/heard.txt, deduplicated; [days back, default 90]
+bash scripts/corpus/fetch.sh          # adds to target/corpus/heard.txt, deduplicated; [days back, default 90]
 bash scripts/corpus/compare.sh        # origin/main against the working tree; or <base ref> [other ref]
 ```
 
 `examples/intent_corpus.rs` prints, for each text, the request as the worker passes it on (the name stripped
 from its start and end), `intent::parse`, `parse_without_notes` where it differs, the parts of
-`split_commands` and the catalogue skill. `compare.sh` builds it on a git worktree of the base ref under
+`split_commands`, the word filters that say yes to it (`shape:` talk for the chat model, `said_to_someone`; ack,
+sounds, fragment, command-like, room, weather-asked and request-like from `voice_assistant::shape`) and the
+catalogue skill. When the outputs differ, `compare.sh` also counts the texts each filter now or no longer says yes
+to. A ref from before the `shape` module has no shape lines, so then neither side's are compared. `compare.sh` builds it on a git worktree of the base ref under
 `target/corpus/` (with this tree's copy of the tool) and on the working tree, and diffs the two outputs into
 `target/corpus/diff.txt`. The two build trees (1.7 GB each) are removed when it is done; `KEEP_BUILDS=1` keeps
 them for quicker reruns while working on the rules. The texts are household speech: they stay in `target/`, which git ignores.

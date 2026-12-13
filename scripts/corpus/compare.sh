@@ -13,14 +13,28 @@ OUT=target/corpus
 TOOL=crates/voice-assistant/examples/intent_corpus.rs
 [ -s "$OUT/heard.txt" ] || { echo "no $OUT/heard.txt: run fetch.sh first"; exit 1; }
 
+# The word filters (`shape:` lines) need crates/voice-assistant/src/shape.rs: a ref from before it
+# builds the tool without them, and neither side's shape lines are compared.
+SHAPES=1
+for ref in "$BASE" ${OTHER:+"$OTHER"}; do
+  if ! git cat-file -e "$ref:crates/voice-assistant/src/shape.rs" 2>/dev/null; then
+    echo "note: $ref has no shape module, the word filters are not compared" >&2
+    SHAPES=0
+  fi
+done
+
 # Builds the tool in a tree and runs it on the corpus: build <tree> <name>.
 build() {
   local tree=$1 name=$2
   if [ "$tree" != "$ROOT" ]; then cp "$TOOL" "$tree/$TOOL"; fi
+  if [ "$SHAPES" = 0 ] && [ ! -f "$tree/crates/voice-assistant/src/shape.rs" ]; then
+    sed -i.bak -e '/\/\/ shapes$/d' -e '/\/\/ shapes: from here/,/\/\/ shapes: end/d' "$tree/$TOOL"
+    rm -f "$tree/$TOOL.bak"
+  fi
   local dir="$ROOT/$OUT/$name-target"
   (cd "$tree" && CARGO_TARGET_DIR="$dir" cargo build -q -p voice-assistant --example intent_corpus)
   cp "$dir/debug/examples/intent_corpus" "$OUT/$name-intent_corpus"
-  "$OUT/$name-intent_corpus" --catalogue "$OUT/heard.txt" > "$OUT/$name.txt"
+  "$OUT/$name-intent_corpus" --catalogue "$OUT/heard.txt" | { if [ "$SHAPES" = 0 ]; then grep -v '^  shape: '; else cat; fi; } > "$OUT/$name.txt"
 }
 
 # Checks out a ref in target/corpus/<name>: checkout <ref> <name>.
@@ -53,5 +67,6 @@ if diff -u "$OUT/base.txt" "$OUT/other.txt" > "$OUT/diff.txt"; then
   echo "same: $texts texts read alike by $BASE and ${OTHER:-the working tree}"
 else
   echo "$(grep -c '^[-+]  ' "$OUT/diff.txt") lines differ in $texts texts; see $OUT/diff.txt"
+  python3 -I scripts/corpus/shapes.py "$OUT/base.txt" "$OUT/other.txt"
   exit 1
 fi

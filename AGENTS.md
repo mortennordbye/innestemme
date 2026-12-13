@@ -21,7 +21,7 @@ Guidance for coding agents (Claude Code and others) working in this repository.
 | Which pauses end a request (drafts acted on at once) | `cargo run --release -p voice-assistant --example end_turn -- Jarvis target/testset/runs/run-*.wav` |
 | Party mode from the Mac's microphone | `set -a; . ./.env; set +a; cargo run --release -p voice-engine --example party -- normal 60` (or `fast`, `relaxed`) |
 | Answer latency against `main` | `scripts/latency-bench/` (fake satellite and Home Assistant; steps in `docs/development.md`) |
-| Text rules against `main` | `scripts/corpus/fetch.sh`, then `scripts/corpus/compare.sh` (every heard text from Loki; steps in `docs/development.md`) |
+| Text rules and word filters against `main` | `scripts/corpus/fetch.sh` (weekly: it adds to the corpus), then `scripts/corpus/compare.sh` (every heard text; steps in `docs/development.md`) |
 | Container image | `docker build .` |
 
 ## Layout
