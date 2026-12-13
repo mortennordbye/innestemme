@@ -113,7 +113,7 @@ impl Worker {
         }
         // Every time of day, from now on: the next hours are ready soon after a start, the rest in
         // idle time over a day, and then kept on disk.
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         let minute = u32::from(now.hour() as u8) * 60 + u32::from(now.minute() as u8);
         let mut times: Vec<String> = (0..24 * 60)
             .map(|i| {

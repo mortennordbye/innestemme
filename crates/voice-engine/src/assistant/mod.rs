@@ -548,7 +548,9 @@ impl Worker {
                 Job::Ask(text, reply) => {
                     let answer = self.typed(&text);
                     let answer = match &mut self.persona {
-                        Some(persona) if !answer.is_empty() => persona.style(&answer, jiff::Zoned::now().hour() as u8),
+                        Some(persona) if !answer.is_empty() => {
+                            persona.style(&answer, jiff::ZonedDateTime::now().hour() as u8)
+                        }
                         _ => answer,
                     };
                     info!(request = text, answer, "asked from a phone or Assist");
@@ -949,7 +951,7 @@ impl Worker {
         self.conversation.remember_rule(text, &answer);
         let answer = match &mut self.persona {
             Some(persona) if lang == Lang::English && (lead.is_some() || plain) => persona.after_lead(&answer),
-            Some(persona) if lang == Lang::English => persona.style(&answer, jiff::Zoned::now().hour() as u8),
+            Some(persona) if lang == Lang::English => persona.style(&answer, jiff::ZonedDateTime::now().hour() as u8),
             _ => answer,
         };
         // A note as the persona says it ("Your bike is in the shed, sir.") is still a note.
@@ -1410,7 +1412,7 @@ impl Worker {
                 joke
             }
             Intent::Time => time_of_day(lang),
-            Intent::Date => date_today(&jiff::Zoned::now(), lang),
+            Intent::Date => date_today(&jiff::ZonedDateTime::now(), lang),
             Intent::Party(command) => self.party(command, lang),
             Intent::Music(command) => {
                 // A command for a room, and whether that room is this one.
@@ -1642,12 +1644,12 @@ impl Worker {
 
 /// Local date for the language model: "Thursday 24 September 2026".
 fn today() -> String {
-    jiff::Zoned::now().strftime("%A %-d %B %Y").to_string()
+    jiff::ZonedDateTime::now().strftime("%A %-d %B %Y").to_string()
 }
 
 /// "It's 20:15." / "Klokka er 20:15."
 fn time_of_day(lang: Lang) -> String {
-    let now = jiff::Zoned::now();
+    let now = jiff::ZonedDateTime::now();
     match lang {
         Lang::English => format!("It's {}.", now.strftime("%H:%M")),
         Lang::Norwegian => format!("Klokka er {}.", now.strftime("%H:%M")),
@@ -1655,7 +1657,7 @@ fn time_of_day(lang: Lang) -> String {
 }
 
 /// "Today is Saturday the 31st of October.", "I dag er det lørdag 31. oktober."
-fn date_today(now: &jiff::Zoned, lang: Lang) -> String {
+fn date_today(now: &jiff::ZonedDateTime, lang: Lang) -> String {
     const MONTHS: [&str; 12] = [
         "januar",
         "februar",
@@ -1748,7 +1750,9 @@ mod tests {
 
     #[test]
     fn says_the_date() {
-        let at = |date: &str| date.parse::<jiff::civil::Date>().unwrap().to_zoned(jiff::tz::TimeZone::UTC).unwrap();
+        let at = |date: &str| {
+            date.parse::<jiff::civil::Date>().unwrap().to_zoned_datetime(jiff::tz::TimeZone::UTC).unwrap()
+        };
         assert_eq!(date_today(&at("2026-10-31"), Lang::English), "Today is Saturday the 31st of October.");
         assert_eq!(date_today(&at("2026-11-02"), Lang::English), "Today is Monday the 2nd of November.");
         assert_eq!(date_today(&at("2026-11-12"), Lang::English), "Today is Thursday the 12th of November.");

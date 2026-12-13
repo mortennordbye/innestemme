@@ -498,7 +498,7 @@ impl Web {
 
     /// What was asked lately and how fast it was answered, and how the engine is.
     fn activity(&self) -> serde_json::Value {
-        let midnight = jiff::Zoned::now().start_of_day().map_or(0, |d| d.timestamp().as_second().max(0) as u64);
+        let midnight = jiff::ZonedDateTime::now().start_of_day().map_or(0, |d| d.timestamp().as_second().max(0) as u64);
         let mut value = match &self.assistant {
             Some(assistant) => assistant.activity.json(RECENT_SHOWN, midnight),
             None => json!({ "recent": [], "today": {} }),

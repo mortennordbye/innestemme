@@ -79,7 +79,7 @@ impl Learned {
             return None;
         }
         let heard = words(&said).join(" ");
-        let last = jiff::Zoned::now().strftime("%Y-%m-%d %H:%M").to_string();
+        let last = jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M").to_string();
         let meant = text.trim().to_owned();
         let index = match state.pairs.iter().position(|p| p.heard == heard && words(&p.meant) == words(&meant)) {
             Some(i) => i,

@@ -885,7 +885,7 @@ fn next_change(sun: &Value, dark: bool, lang: Lang) -> Result<String> {
         }
         .into());
     };
-    let at = at.parse::<jiff::Timestamp>()?.to_zoned(jiff::tz::TimeZone::system());
+    let at = at.parse::<jiff::Timestamp>()?.to_zoned_datetime(jiff::tz::TimeZone::system());
     let time = at.strftime("%H:%M").to_string();
     if at.timestamp().duration_since(jiff::Timestamp::now()) > jiff::SignedDuration::from_hours(24) {
         let month = at.month() as usize - 1;
@@ -936,8 +936,8 @@ pub fn sun_answer(sun: &Value, event: SunEvent, lang: Lang) -> Result<String> {
         SunEvent::Dark => "next_dusk",
     };
     let at: jiff::Timestamp = sun["attributes"][key].as_str().context("no sun times in Home Assistant")?.parse()?;
-    let at = at.to_zoned(jiff::tz::TimeZone::system());
-    let today = jiff::Zoned::now().date();
+    let at = at.to_zoned_datetime(jiff::tz::TimeZone::system());
+    let today = jiff::ZonedDateTime::now().date();
     let time = at.strftime("%H:%M").to_string();
     let tomorrow = at.date() != today;
     Ok(match (event, no, tomorrow) {
@@ -1242,8 +1242,8 @@ pub fn status_answer(alerts: &[Alert], lights: &[Light], snapshot: &Snapshot, la
     }
     parts.extend(sensors::low_sentences(&snapshot.batteries, lang));
     if let Ok(at) = snapshot.motion.parse::<jiff::Timestamp>() {
-        let at = at.to_zoned(jiff::tz::TimeZone::system());
-        if at.date() == jiff::Zoned::now().date() {
+        let at = at.to_zoned_datetime(jiff::tz::TimeZone::system());
+        if at.date() == jiff::ZonedDateTime::now().date() {
             let time = at.strftime("%H:%M");
             parts.push(if no {
                 format!("Kameraet så sist bevegelse klokka {time}.")
@@ -1774,7 +1774,11 @@ mod tests {
     }
 
     fn hhmm(at: &str) -> String {
-        at.parse::<jiff::Timestamp>().unwrap().to_zoned(jiff::tz::TimeZone::system()).strftime("%H:%M").to_string()
+        at.parse::<jiff::Timestamp>()
+            .unwrap()
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .strftime("%H:%M")
+            .to_string()
     }
 
     #[test]

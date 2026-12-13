@@ -404,7 +404,7 @@ impl Worker {
     /// "Good morning": greeting and time, the weather at home, the shopping list, power prices.
     pub(super) fn briefing(&mut self, lang: Lang) -> String {
         let no = lang == Lang::Norwegian;
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         let greeting = match (no, now.hour()) {
             (false, 4..=11) => "Good morning",
             (false, 12..=17) => "Good afternoon",

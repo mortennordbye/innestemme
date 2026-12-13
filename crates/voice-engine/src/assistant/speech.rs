@@ -63,7 +63,7 @@ impl Worker {
         // Not the chat model's answer: a reply without the name no longer goes on with it.
         self.conversation.last_talk = None;
         let answer = match &mut self.persona {
-            Some(persona) if lang == Lang::English => persona.style(&answer, jiff::Zoned::now().hour() as u8),
+            Some(persona) if lang == Lang::English => persona.style(&answer, jiff::ZonedDateTime::now().hour() as u8),
             _ => answer,
         };
         self.emit(AssistantEvent::Answer { text: answer.clone() });

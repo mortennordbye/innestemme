@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use jiff::{SignedDuration, Timestamp, Zoned};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
@@ -95,7 +95,7 @@ pub struct Clock {
 impl Clock {
     /// When it next comes after `now`. An hour without am or pm is whichever comes first, within 12
     /// hours; for an alarm it is the morning, and "tomorrow at 3" is the afternoon.
-    pub fn next(&self, now: &Zoned, alarm: bool) -> Option<Zoned> {
+    pub fn next(&self, now: &ZonedDateTime, alarm: bool) -> Option<ZonedDateTime> {
         let h = self.hour;
         let hours = match self.pm {
             _ if h == 0 || h > 12 => vec![h],
@@ -112,7 +112,8 @@ impl Clock {
             .iter()
             .filter_map(|&hour| {
                 days.iter().find_map(|day| {
-                    let at = day.at(hour as i8, self.minute as i8, 0, 0).to_zoned(now.time_zone().clone()).ok()?;
+                    let at =
+                        day.at(hour as i8, self.minute as i8, 0, 0).to_zoned_datetime(now.time_zone().clone()).ok()?;
                     (at.timestamp() > now.timestamp()).then_some(at)
                 })
             })
@@ -1139,7 +1140,7 @@ pub struct Timers {
     /// The file they are kept in across restarts.
     store: Option<PathBuf>,
     /// A fixed clock, for tests: this instant was this local time.
-    clock: Option<(Instant, Zoned)>,
+    clock: Option<(Instant, ZonedDateTime)>,
     /// Ended while the engine was down and dropped: a device may still show them.
     dropped: Vec<Notice>,
 }
@@ -1151,7 +1152,7 @@ impl Timers {
         Self::restore(path, Instant::now(), None)
     }
 
-    fn restore(path: PathBuf, now: Instant, clock: Option<(Instant, Zoned)>) -> Self {
+    fn restore(path: PathBuf, now: Instant, clock: Option<(Instant, ZonedDateTime)>) -> Self {
         let mut timers = Self { store: Some(path.clone()), clock, ..Self::default() };
         // A file that is there but cannot be read is left as it is, and nothing is saved over the
         // alarms it may keep.
@@ -1208,16 +1209,16 @@ impl Timers {
 
     /// The same timers on a fixed clock: `at` is the local time `local`.
     #[cfg(test)]
-    fn with_clock(mut self, at: Instant, local: Zoned) -> Self {
+    fn with_clock(mut self, at: Instant, local: ZonedDateTime) -> Self {
         self.clock = Some((at, local));
         self
     }
 
     /// Local time at `at`.
-    fn local(&self, at: Instant) -> Zoned {
+    fn local(&self, at: Instant) -> ZonedDateTime {
         let (base, wall) = match &self.clock {
             Some((base, wall)) => (*base, wall.clone()),
-            None => (Instant::now(), Zoned::now()),
+            None => (Instant::now(), ZonedDateTime::now()),
         };
         let offset = match at.checked_duration_since(base) {
             Some(ahead) => SignedDuration::try_from(ahead).unwrap_or_default(),
@@ -2073,7 +2074,7 @@ fn not_found(which: &Which, no: bool) -> String {
 /// "at 17:30", "tomorrow at 08:00", "on Monday at 08:00"; Norwegian "klokka 17:30", "i morgen
 /// klokka 08:00", "på mandag klokka 08:00". Anything later than tomorrow gets its weekday, so a
 /// time a day off is never called "tomorrow".
-fn say_at(at: &Zoned, now: &Zoned, lang: Lang) -> String {
+fn say_at(at: &ZonedDateTime, now: &ZonedDateTime, lang: Lang) -> String {
     let time = at.strftime("%H:%M");
     let day = if at.date() == now.date() {
         None
@@ -2091,7 +2092,7 @@ fn say_at(at: &Zoned, now: &Zoned, lang: Lang) -> String {
 }
 
 /// "on Monday", "på mandag".
-fn weekday(at: &Zoned, lang: Lang) -> String {
+fn weekday(at: &ZonedDateTime, lang: Lang) -> String {
     use jiff::civil::Weekday::*;
     let (en, no) = match at.weekday() {
         Monday => ("Monday", "mandag"),
@@ -2414,10 +2415,10 @@ mod tests {
     }
 
     /// 31 October 2026 at `hour`:`minute`, an hour ahead of UTC (no time zone database needed).
-    fn local(hour: i8, minute: i8) -> Zoned {
+    fn local(hour: i8, minute: i8) -> ZonedDateTime {
         jiff::civil::date(2026, 10, 31)
             .at(hour, minute, 0, 0)
-            .to_zoned(jiff::tz::TimeZone::fixed(jiff::tz::offset(1)))
+            .to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(1)))
             .unwrap()
     }
 

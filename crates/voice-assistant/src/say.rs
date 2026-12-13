@@ -23,7 +23,7 @@ pub fn join(items: &[String], lang: Lang) -> String {
 
 /// The clock time of a moment in a time zone, as "07:05".
 pub fn hh_mm(at: Timestamp, tz: &TimeZone) -> String {
-    at.to_zoned(tz.clone()).strftime("%H:%M").to_string()
+    at.to_zoned_datetime(tz.clone()).strftime("%H:%M").to_string()
 }
 
 #[cfg(test)]
