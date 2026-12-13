@@ -433,12 +433,16 @@ const ASKED_FOR: &[&str] = &[
 /// a hesitation ("Er, push and bats.").
 const ER_QUESTION: &[&str] = &["det", "den", "han", "hun", "de", "dere", "du", "vi"];
 /// Words heard before the opening that say nothing of it.
-const LEADING: &[&str] =
-    &["so", "um", "uh", "erm", "oh", "and", "well", "hey", "okay", "ok", "now", "just", "but", "then"];
+const LEADING: &[&str] = &[
+    "so", "um", "uh", "erm", "oh", "and", "well", "hey", "hi", "hello", "hei", "okay", "ok", "now", "just", "but",
+    "then",
+];
+/// Words before what is asked for: "a poem", "some ideas".
+const ARTICLES: &[&str] = &["a", "an", "the", "some", "another", "en", "et", "ei", "noen"];
 /// Asking words that ask with anything after them but "be": "Can dogs eat chocolate", while "Will
 /// be a function of that." and "Kan være." ask nothing.
 const MODAL: &[&str] = &["can", "could", "would", "will", "kan", "kunne"];
-const MODAL_NOT_ASKING: &[&str] = &["be", "være", "bli"];
+const MODAL_NOT_ASKING: &[&str] = &["be", "do", "være", "vært", "bli", "ikke"];
 
 /// Whether `request` is shaped like something said to the assistant: a question, something asked
 /// for, or talk about oneself or to it. On 6-13 Dec every one of the 11 spoken chat answers went
@@ -453,7 +457,13 @@ pub fn said_to_someone(request: &str) -> bool {
     let words: Vec<&str> = words.iter().map(String::as_str).skip_while(|w| LEADING.contains(w)).collect();
     let Some(&first) = words.first() else { return false };
     // A person in the first two words: "Cheer me up.", "Liker du jazz", "Can you ...".
-    if words.iter().take(2).any(|w| PERSONAL.contains(w)) || words.iter().any(|w| ASKED_FOR.contains(w)) {
+    if words.iter().take(2).any(|w| PERSONAL.contains(w)) {
+        return true;
+    }
+    // What is asked for opens the words and something follows it ("A poem about autumn.", "More
+    // about Coltrane."): anywhere, "Good idea.", "In fact, ..." and "No more." from the room counted.
+    let mut asked = words.iter().skip_while(|w| ARTICLES.contains(w));
+    if asked.next().is_some_and(|w| ASKED_FOR.contains(w)) && asked.next().is_some() {
         return true;
     }
     let second = words.get(1).copied().unwrap_or_default();
@@ -735,6 +745,8 @@ mod tests {
             "kan hunder spise sjokolade",
             "er det sant at katter har ni liv",
             "foreslå en middag",
+            "some ideas for dinner tonight",
+            "hello, what's the capital of France",
         ] {
             assert!(said_to_someone(said), "{said}");
         }
@@ -750,6 +762,12 @@ mod tests {
             "Er, push and bats.",
             "Kan være.",
             "Hi Scott.",
+            "Good idea.",
+            "In fact, it was the best season.",
+            "No more.",
+            "More.",
+            "Will do.",
+            "Kunne vært.",
             "",
         ] {
             assert!(!said_to_someone(heard), "{heard}");

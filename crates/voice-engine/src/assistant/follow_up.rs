@@ -203,14 +203,14 @@ pub(super) fn room_talk(text: &str) -> bool {
 /// Openings of a remark about the weather rather than a question about it: "It's cold!", "Det
 /// regner.". Not "I", "you" or "we": "I want the weather", "you know what the weather is tomorrow".
 const REMARK_OPENINGS: &[&str] = &[
-    "it's", "its", "it", "that's", "thats", "that", "this", "there's", "i'm", "im", "we're", "you're", "they",
+    "it's", "its", "it", "that's", "thats", "that", "this", "there's", "i'm", "im", "we", "we're", "you're", "they",
     "they're", "he", "he's", "she", "she's", "my", "our", "his", "her", "their", "det", "det's",
 ];
 /// Words before an opening that say nothing of it, besides `REQUEST_FILLER` and `SOUNDS`.
 const REMARK_FILLER: &[&str] = &["well", "but", "yeah", "right", "brr"];
 
-/// The sentences of `text`: a stop ends one only before a space or at the end, so "2.5 degrees" and
-/// "Mr. Smith" stay whole enough.
+/// The sentences of `text`: a stop ends one only before a space or at the end, so "2.5 degrees"
+/// stays whole ("Mr. Smith" does not).
 fn sentences(text: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut start = 0;
@@ -234,12 +234,21 @@ fn sentences(text: &str) -> Vec<&str> {
 /// ("Weather?", "Blir det regn i helgen?").
 pub(super) fn weather_asked(text: &str) -> bool {
     let remark = |sentence: &str| {
-        let filler = |w: &str| REQUEST_FILLER.contains(&w) || SOUNDS.contains(&w) || REMARK_FILLER.contains(&w);
-        !sentence.trim_end().ends_with('?')
-            && voice_assistant::dialog::words(sentence)
-                .iter()
-                .find(|w| !filler(w))
-                .is_some_and(|w| REMARK_OPENINGS.contains(&w.as_str()))
+        // Not "er" of `SOUNDS`: "Er det kaldt ute" asks.
+        let filler =
+            |w: &str| REQUEST_FILLER.contains(&w) || REMARK_FILLER.contains(&w) || (w != "er" && SOUNDS.contains(&w));
+        let words = voice_assistant::dialog::words(sentence);
+        let mut words = words.iter().map(String::as_str).skip_while(|w| filler(w)).peekable();
+        // "You know, it's going to rain." is a remark that opens with a filler of its own.
+        if words.peek() == Some(&"you") {
+            let mut after = words.clone();
+            after.next();
+            if after.peek() == Some(&"know") {
+                after.next();
+                words = after;
+            }
+        }
+        !sentence.trim_end().ends_with('?') && words.next().is_some_and(|w| REMARK_OPENINGS.contains(&w))
     };
     sentences(text)
         .into_iter()
@@ -485,6 +494,7 @@ mod tests {
             "Blir det regn i helgen?",
             "Rain tomorrow?",
             "I want the weather",
+            "Er det kaldt ute",
             "it's going to rain tomorrow?",
         ] {
             assert!(weather_asked(asked), "{asked}");
@@ -495,6 +505,8 @@ mod tests {
             "I'm cold.",
             "Okay, it's cold!",
             "Det regner.",
+            "You know, it's going to rain tomorrow.",
+            "We need rain.",
             "It's 2.5 degrees outside.",
         ] {
             assert!(!weather_asked(remark), "{remark}");

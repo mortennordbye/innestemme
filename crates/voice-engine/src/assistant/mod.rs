@@ -897,7 +897,10 @@ impl Worker {
         if let Some((talked, raw)) = self.talked.take() {
             // The model's sorry for words it could not make sense of opens no chat: the room's next
             // words would go to it unfiltered.
-            if !answer.starts_with(voice_assistant::talk::NOT_CAUGHT) {
+            let phrase = voice_assistant::dialog::phrase(&answer);
+            // With an honorific worked in ("Sorry, sir, I didn't get that."), or in Norwegian.
+            let not_caught = phrase.contains("didn't get that") || phrase.contains("fikk jeg ikke med meg");
+            if !not_caught {
                 self.conversation.last_talk = Some(Instant::now());
                 self.conversation.model_talk = Some(Instant::now());
                 // The request and the model's own words, as the server's cache holds them.

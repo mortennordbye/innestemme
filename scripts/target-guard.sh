@@ -10,7 +10,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 limit_gb=${TARGET_LIMIT_GB:-8}
 case $limit_gb in '' | *[!0-9]*) echo "target-guard: TARGET_LIMIT_GB must be whole GB, not '$limit_gb'" >&2; exit 2 ;; esac
-limit_kb=$(( limit_gb * 1024 * 1024 ))
+# Base 10: a leading zero ("08") is octal to the shell.
+limit_kb=$(( 10#$limit_gb * 1024 * 1024 ))
 [ $# -gt 0 ] || set -- dev release
 for profile in "$@"; do
   case $profile in

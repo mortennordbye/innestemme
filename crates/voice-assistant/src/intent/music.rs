@@ -505,10 +505,13 @@ fn music_core(words: &[String]) -> Option<MusicCommand> {
     // "Put the music on hold" (9 Dec), "hold the music"; not "hold on, skip this song".
     // At the end or the start only, and never with a resume: "resume the music on hold", "music on
     // hold is terrible".
-    let on_hold = (words.ends_with(&["on".to_owned(), "hold".to_owned()])
-        || words.first().is_some_and(|w| w == "hold") && words.get(1).is_some_and(|w| w == "the"))
-        && !has("resume")
-        && !has("unpause");
+    // Only polite words or a while after "on hold" ("... on hold please", "for a minute").
+    const HOLD_TAIL: &[&str] = &["please", "for", "a", "an", "minute", "moment", "second", "bit", "while", "now"];
+    let held = words.windows(2).position(|p| p[0] == "on" && p[1] == "hold");
+    let tail_ok = held.is_some_and(|at| words[at + 2..].iter().all(|w| HOLD_TAIL.contains(&w.as_str())));
+    let mut asked = words.iter().skip_while(|w| POLITE.contains(&w.as_str()));
+    let hold_the = asked.next().is_some_and(|w| w == "hold") && asked.next().is_some_and(|w| w == "the");
+    let on_hold = (tail_ok || hold_the) && !has("resume") && !has("unpause");
     if has("pause") || (about_music && (on_hold || ["off", "av"].iter().any(|w| has(w)))) {
         return Some(MusicCommand::Pause);
     }
@@ -706,6 +709,9 @@ mod tests {
         assert_eq!(music("hold the music"), Some(Pause));
         assert_eq!(music("resume the music on hold"), Some(Resume));
         assert_ne!(music("music on hold is terrible"), Some(Pause));
+        assert_eq!(music("put the music on hold please"), Some(Pause));
+        assert_eq!(music("put the music on hold for a minute"), Some(Pause));
+        assert_eq!(music("can you hold the music"), Some(Pause));
         assert_eq!(music("change it to 30 percent"), Some(VolumeTo(30)));
         assert_eq!(music("drop it down a bit"), Some(Quieter));
         assert_eq!(music("kick it up a notch"), Some(Louder));

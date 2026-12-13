@@ -1925,9 +1925,9 @@ fn a_chat_with_the_name_after_its_window_goes_on() {
 /// face the filters (review of #178).
 #[test]
 fn the_models_sorry_opens_no_chat() {
-    let chat = FakeChat::new("Sorry, I didn't get that.");
+    let chat = FakeChat::new("Sorry, sir, I didn't get that.");
     let mut dialog = chat.dialog(None);
-    assert_eq!(said(dialog.say("Jarvis, do you like brass?")), "Sorry, I didn't get that.");
+    assert_eq!(said(dialog.say("Jarvis, do you like brass?")), "Sorry, sir, I didn't get that.");
     assert_eq!(dialog.say("Base on the 6."), None);
     assert_eq!(chat.asked.lock().unwrap().len(), 1);
 }
