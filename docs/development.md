@@ -135,7 +135,8 @@ bash scripts/corpus/compare.sh        # origin/main against the working tree; or
 from its start and end), `intent::parse`, `parse_without_notes` where it differs, the parts of
 `split_commands` and the catalogue skill. `compare.sh` builds it on a git worktree of the base ref under
 `target/corpus/` (with this tree's copy of the tool) and on the working tree, and diffs the two outputs into
-`target/corpus/diff.txt`. The texts are household speech: they stay in `target/`, which git ignores.
+`target/corpus/diff.txt`. The two build trees (1.7 GB each) are removed when it is done; `KEEP_BUILDS=1` keeps
+them for quicker reruns while working on the rules. The texts are household speech: they stay in `target/`, which git ignores.
 
 ### The test set
 
