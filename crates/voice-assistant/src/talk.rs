@@ -439,10 +439,13 @@ const LEADING: &[&str] = &[
 ];
 /// Words before what is asked for: "a poem", "some ideas".
 const ARTICLES: &[&str] = &["a", "an", "the", "some", "another", "en", "et", "ei", "noen"];
+/// What follows what is asked for: "a poem about ...", "recipe for ...", "more of ...".
+const ABOUT: &[&str] =
+    &["about", "for", "on", "with", "of", "to", "from", "please", "om", "til", "på", "med", "av", "fra", "med"];
 /// Asking words that ask with anything after them but "be": "Can dogs eat chocolate", while "Will
 /// be a function of that." and "Kan være." ask nothing.
 const MODAL: &[&str] = &["can", "could", "would", "will", "kan", "kunne"];
-const MODAL_NOT_ASKING: &[&str] = &["be", "do", "være", "vært", "bli", "ikke"];
+const MODAL_NOT_ASKING: &[&str] = &["be", "do", "være", "vært", "bli"];
 
 /// Whether `request` is shaped like something said to the assistant: a question, something asked
 /// for, or talk about oneself or to it. On 6-13 Dec every one of the 11 spoken chat answers went
@@ -460,14 +463,22 @@ pub fn said_to_someone(request: &str) -> bool {
     if words.iter().take(2).any(|w| PERSONAL.contains(w)) {
         return true;
     }
-    // What is asked for opens the words and something follows it ("A poem about autumn.", "More
-    // about Coltrane."): anywhere, "Good idea.", "In fact, ..." and "No more." from the room counted.
-    let mut asked = words.iter().skip_while(|w| ARTICLES.contains(w));
-    if asked.next().is_some_and(|w| ASKED_FOR.contains(w)) && asked.next().is_some() {
+    // What is asked for opens the words, at most one word in ("A short poem about autumn.", "Fun
+    // fact about octopuses."), and what it is about follows: anywhere, "Good idea.", "In fact, ..."
+    // and "No more." from the room counted.
+    let asked: Vec<&str> = words.iter().copied().skip_while(|w| ARTICLES.contains(w)).collect();
+    let opens = |at: usize| {
+        asked.get(at).is_some_and(|w| ASKED_FOR.contains(w))
+            && asked.get(at + 1).is_some_and(|w| ABOUT.contains(w))
+            && (at == 0 || !["in", "no", "i", "ingen"].contains(&asked[0]))
+    };
+    if opens(0) || opens(1) {
         return true;
     }
     let second = words.get(1).copied().unwrap_or_default();
     match first {
+        // "Kan ikke du ..." asks; "Kan ikke." and "Kunne ikke være" do not.
+        _ if MODAL.contains(&first) && second == "ikke" => words.get(2).is_some_and(|w| PERSONAL.contains(w)),
         _ if MODAL.contains(&first) => !second.is_empty() && !MODAL_NOT_ASKING.contains(&second),
         "er" => ER_QUESTION.contains(&second),
         _ => [QUESTIONING, ASKING, OPENING].iter().any(|list| list.contains(&first)),
@@ -746,6 +757,12 @@ mod tests {
             "er det sant at katter har ni liv",
             "foreslå en middag",
             "some ideas for dinner tonight",
+            "A short poem about autumn.",
+            "A bedtime story for the kids.",
+            "Fun fact about octopuses.",
+            "Quick recipe for pancakes.",
+            "En god oppskrift på pannekaker.",
+            "kan ikke du spille noe jazz",
             "hello, what's the capital of France",
         ] {
             assert!(said_to_someone(said), "{said}");
@@ -763,6 +780,9 @@ mod tests {
             "Kan være.",
             "Hi Scott.",
             "Good idea.",
+            "That's a good idea, let's go.",
+            "Great story, really.",
+            "Kan ikke.",
             "In fact, it was the best season.",
             "No more.",
             "More.",

@@ -506,7 +506,10 @@ fn music_core(words: &[String]) -> Option<MusicCommand> {
     // At the end or the start only, and never with a resume: "resume the music on hold", "music on
     // hold is terrible".
     // Only polite words or a while after "on hold" ("... on hold please", "for a minute").
-    const HOLD_TAIL: &[&str] = &["please", "for", "a", "an", "minute", "moment", "second", "bit", "while", "now"];
+    const HOLD_TAIL: &[&str] = &[
+        "please", "for", "a", "an", "few", "minute", "minutes", "moment", "moments", "second", "seconds", "bit",
+        "while", "now",
+    ];
     let held = words.windows(2).position(|p| p[0] == "on" && p[1] == "hold");
     let tail_ok = held.is_some_and(|at| words[at + 2..].iter().all(|w| HOLD_TAIL.contains(&w.as_str())));
     let mut asked = words.iter().skip_while(|w| POLITE.contains(&w.as_str()));
@@ -711,6 +714,7 @@ mod tests {
         assert_ne!(music("music on hold is terrible"), Some(Pause));
         assert_eq!(music("put the music on hold please"), Some(Pause));
         assert_eq!(music("put the music on hold for a minute"), Some(Pause));
+        assert_eq!(music("put the music on hold for a few minutes"), Some(Pause));
         assert_eq!(music("can you hold the music"), Some(Pause));
         assert_eq!(music("change it to 30 percent"), Some(VolumeTo(30)));
         assert_eq!(music("drop it down a bit"), Some(Quieter));

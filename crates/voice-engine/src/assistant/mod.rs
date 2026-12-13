@@ -897,9 +897,12 @@ impl Worker {
         if let Some((talked, raw)) = self.talked.take() {
             // The model's sorry for words it could not make sense of opens no chat: the room's next
             // words would go to it unfiltered.
-            let phrase = voice_assistant::dialog::phrase(&answer);
-            // With an honorific worked in ("Sorry, sir, I didn't get that."), or in Norwegian.
-            let not_caught = phrase.contains("didn't get that") || phrase.contains("fikk jeg ikke med meg");
+            let phrase = voice_assistant::dialog::phrase(&answer.replace('\u{2019}', "'"));
+            let phrase = phrase.trim_end_matches(" sir");
+            // With an honorific worked in ("Sorry, sir, I didn't get that."), or in Norwegian; not
+            // "Sorry, I didn't get that part, but ...".
+            let not_caught = (phrase.starts_with("sorry") && phrase.ends_with("didn't get that"))
+                || (phrase.starts_with("beklager") && phrase.ends_with("fikk jeg ikke med meg"));
             if !not_caught {
                 self.conversation.last_talk = Some(Instant::now());
                 self.conversation.model_talk = Some(Instant::now());

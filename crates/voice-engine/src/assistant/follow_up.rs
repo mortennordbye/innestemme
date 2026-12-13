@@ -234,11 +234,19 @@ fn sentences(text: &str) -> Vec<&str> {
 /// ("Weather?", "Blir det regn i helgen?").
 pub(super) fn weather_asked(text: &str) -> bool {
     let remark = |sentence: &str| {
-        // Not "er" of `SOUNDS`: "Er det kaldt ute" asks.
-        let filler =
-            |w: &str| REQUEST_FILLER.contains(&w) || REMARK_FILLER.contains(&w) || (w != "er" && SOUNDS.contains(&w));
+        let filler = |w: &str| REQUEST_FILLER.contains(&w) || REMARK_FILLER.contains(&w) || SOUNDS.contains(&w);
         let words = voice_assistant::dialog::words(sentence);
-        let mut words = words.iter().map(String::as_str).skip_while(|w| filler(w)).peekable();
+        // "Er" before det, den or du is the Norwegian "is" ("Er det kaldt ute"), else a hesitation.
+        let opening = words.iter().position(|w| {
+            !filler(w)
+                || (w == "er"
+                    && words
+                        .iter()
+                        .skip_while(|x| *x != w)
+                        .nth(1)
+                        .is_some_and(|n| ["det", "den", "du"].contains(&n.as_str())))
+        });
+        let mut words = words[opening.unwrap_or(words.len())..].iter().map(String::as_str).peekable();
         // "You know, it's going to rain." is a remark that opens with a filler of its own.
         if words.peek() == Some(&"you") {
             let mut after = words.clone();
@@ -507,6 +515,7 @@ mod tests {
             "Det regner.",
             "You know, it's going to rain tomorrow.",
             "We need rain.",
+            "Er, it's freezing.",
             "It's 2.5 degrees outside.",
         ] {
             assert!(!weather_asked(remark), "{remark}");

@@ -226,15 +226,22 @@ const JOKE_STEMS: &[&str] = &["joke", "joik", "vits"];
 /// "Funny" asks for a joke only with one of these: "say something funny", "si noe morsomt". The TV's
 /// "Well, it's a funny one." got a joke (6 Dec).
 const FUNNY_STEMS: &[&str] = &["funny", "morsom"];
-const FUNNY_ASKED: &[&str] = &["something", "anything", "tell", "say", "please", "noe", "si", "fortell"];
-/// Or asked of the assistant: "be funny", "kan du være morsom", "er du morsom", "har du en morsom
-/// historie"; "That would be funny." and "Det var en morsom historie." are remarks.
+const FUNNY_ASKED: &[&str] = &["something", "anything", "tell", "say", "noe", "si", "fortell"];
+/// Or asked in its own shape: "be funny", "funny story please", "kan du være morsom", "er du morsom",
+/// "har du en morsom historie". Remarks are not: "That would be funny.", "That's not funny, please
+/// stop.", "Do you think that's funny?", "Har du det morsomt?".
 fn funny_asked(words: &[String]) -> bool {
-    let first = words.first().map(String::as_str).unwrap_or_default();
-    let to_you = words.iter().take(3).any(|w| ["you", "du"].contains(&w.as_str()));
-    FUNNY_ASKED.iter().any(|w| words.iter().any(|x| x == w))
-        || ["be", "vær"].contains(&first)
-        || (["can", "could", "do", "have", "kan", "har", "er"].contains(&first) && to_you)
+    let w: Vec<&str> = words.iter().map(String::as_str).collect();
+    let funny = |w: &str| FUNNY_STEMS.iter().any(|s| w.starts_with(s));
+    let Some(at) = w.iter().position(|x| funny(x)) else { return false };
+    let before = at.checked_sub(1).map(|i| w[i]).unwrap_or_default();
+    let to_you = w.iter().take(3).any(|x| ["you", "du"].contains(x));
+    FUNNY_ASKED.iter().any(|a| w.contains(a))
+        || ["be", "vær"].contains(&w[0])
+        // "please" closing the request, the funny word just before it.
+        || (w.last() == Some(&"please") && w.len() - at <= 3 && at == 0)
+        || (to_you && ["be", "være", "a", "an", "any", "en", "noen"].contains(&before))
+        || (matches!(w.as_slice(), ["are" | "er", "you" | "du", x] if funny(x)))
 }
 
 /// "Which lights are on", "is anything left on", "står det noe lys på", "er lyset på i stua".
@@ -762,9 +769,17 @@ mod tests {
         {
             assert_eq!(parse(text), Intent::Joke, "{text}");
         }
-        for text in
-            ["That would be funny.", "It's a funny story.", "Funny story, I met him.", "Det var en morsom historie."]
-        {
+        for text in [
+            "That would be funny.",
+            "It's a funny story.",
+            "Funny story, I met him.",
+            "Det var en morsom historie.",
+            "That's not funny, please stop.",
+            "Do you think that's funny?",
+            "Do you find that funny",
+            "Can you believe how funny that was",
+            "Har du det morsomt?",
+        ] {
             assert_ne!(parse(text), Intent::Joke, "{text}");
         }
     }
