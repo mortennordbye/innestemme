@@ -159,15 +159,17 @@ was "turn off all the lights" with its opening cut, 29 Nov). A scrap after the w
 fillers and sounds ("Wow.", "So", "And then"), is a turn that a pause cut short: it gets no reply (log `a fragment;
 no reply`), and the rest of the request comes as the next utterance. A short reply in a chat is not a scrap. After a wake without the name (mostly the TV), the weather is
 answered only when a weather sentence does not open like a remark: "What do you like about pork? It's cold!" got the
-weather (6 Dec), "Weather?" still does. Words go
-to the chat model only when they are shaped like something said to it (`said_to_someone`): they open like a question
-("what", "how", "do", ...), ask for something ("tell", "give", "can you"), or talk about oneself or to it ("I",
-"my", "you", "let's"). On 6-13 Dec every spoken chat answer went to words that were none of these, misheard
+weather (6 Dec), "Weather?" still does. Spoken words
+outside a chat go to the chat model only when they are shaped like something said to it (`said_to_someone`): they
+end in a question mark, open like a question ("what", "how", "do", "can dogs ..."), ask for something ("tell",
+"give", "a poem", "a recipe", "more about ..."), or talk about oneself or to it ("I", "my", "you", "let's"). Typed
+and phone requests skip this test, and so do words said in a chat, with or without the name. On 6-13 Dec every spoken chat answer went to words that were none of these, misheard
 ("Proposal cat.") or the room ("It worked, let's go."), and the model gave each a meaning. Said with the name, such
 words get "Sorry, I didn't get that."; after an answer, without the name, no reply. Inside a chat any short reply
 still goes on ("Tired. Long day."). An acknowledgement ("Okay.", "Mm-hmm.", "I suppose.", "Nice one.") is no reply,
 except to a question the model asked. The prompt tells the model the words come through a microphone and may be
-misheard, so it says the same sorry to words that make no sense, and it guesses no mood: with "show that you care
+misheard and asks it for the same sorry to words that make no sense (it seldom says it; the test above does that
+work, and a sorry from the model opens no chat), and to guess no mood: with "show that you care
 first" and two examples about feelings it gave tea, poetry and books to words without a clear topic. In such a conversation an echo is a run of words from the end of the answer ("Sir.", "Reality of this
 home."), not any of the words said lately, as a chat answer has so many that "Tell me." counted as one. The prompt gives the model a personality
 with examples of its manner: with rules alone, Gemma refused recipes and said it had no preferences. A

@@ -1909,6 +1909,29 @@ fn misheard_words_with_the_name_get_a_sorry_not_the_chat_model() {
     );
 }
 
+/// A chat said to with the name after its follow-up window closed goes on with the model, whatever
+/// its words' shape (review of #178).
+#[test]
+fn a_chat_with_the_name_after_its_window_goes_on() {
+    let chat = FakeChat::new("Kind of Blue, without question.");
+    let mut dialog = chat.dialog(None);
+    assert!(dialog.say("Jarvis, do you like jazz?").is_some());
+    dialog.worker.conversation.follow_up_until = Some(Instant::now() - Duration::from_secs(1));
+    assert_eq!(said(dialog.say("Jarvis, the second album sounds good.")), "Kind of Blue, without question.");
+    assert_eq!(chat.asked.lock().unwrap().len(), 2);
+}
+
+/// The model's sorry for words it could not make sense of opens no chat: the room's next words still
+/// face the filters (review of #178).
+#[test]
+fn the_models_sorry_opens_no_chat() {
+    let chat = FakeChat::new("Sorry, I didn't get that.");
+    let mut dialog = chat.dialog(None);
+    assert_eq!(said(dialog.say("Jarvis, do you like brass?")), "Sorry, I didn't get that.");
+    assert_eq!(dialog.say("Base on the 6."), None);
+    assert_eq!(chat.asked.lock().unwrap().len(), 1);
+}
+
 /// In a chat, an acknowledgement is a reply only to a question the model asked.
 #[test]
 fn an_acknowledgement_in_a_chat_answers_only_a_question() {

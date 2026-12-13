@@ -832,6 +832,9 @@ impl Worker {
             && self.config.talk.is_some()
             && (addressed || named_wake)
             && !self.in_talk()
+            // A chat said to with the name after its window closed goes on ("Jarvis, the second
+            // album sounds good." after jazz).
+            && !self.talking_with_model()
             && !voice_assistant::talk::said_to_someone(&request);
         self.request_audio = audio.to_vec();
         self.answer(&request, heard.lang, start);
@@ -892,11 +895,15 @@ impl Worker {
             return;
         };
         if let Some((talked, raw)) = self.talked.take() {
-            self.conversation.last_talk = Some(Instant::now());
-            self.conversation.model_talk = Some(Instant::now());
+            // The model's sorry for words it could not make sense of opens no chat: the room's next
+            // words would go to it unfiltered.
+            if !answer.starts_with(voice_assistant::talk::NOT_CAUGHT) {
+                self.conversation.last_talk = Some(Instant::now());
+                self.conversation.model_talk = Some(Instant::now());
+                // The request and the model's own words, as the server's cache holds them.
+                self.conversation.remember(&voice_assistant::talk::as_meant(text), raw);
+            }
             self.conversation.answered(text);
-            // The request and the model's own words, as the server's cache holds them.
-            self.conversation.remember(&voice_assistant::talk::as_meant(text), raw);
             let turn = self.turn_for(text, Some(answer.clone()), Outcome::Answered, start);
             info!(request = text, answer, ?lang, skill = turn.skill, after = ?start.elapsed(), "answering");
             self.turn = Some(turn);
@@ -1048,7 +1055,7 @@ impl Worker {
             let sorry = if lang == Lang::Norwegian {
                 "Beklager, det fikk jeg ikke med meg."
             } else {
-                "Sorry, I didn't get that."
+                voice_assistant::talk::NOT_CAUGHT
             };
             return Some(sorry.into());
         }

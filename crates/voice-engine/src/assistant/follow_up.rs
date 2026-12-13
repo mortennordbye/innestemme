@@ -127,7 +127,7 @@ const ACKNOWLEDGING: &[&str] = &[
     "okay", "ok", "yeah", "yes", "yep", "yup", "yah", "ya", "no", "nope", "nah", "right", "alright", "all", "sure",
     "cool", "nice", "great", "good", "fine", "perfect", "awesome", "lovely", "wow", "got", "it", "i", "see", "suppose",
     "guess", "one", "fair", "enough", "exactly", "true", "indeed", "agreed", "that's", "thats", "very", "well", "so",
-    "oh", "ah", "then",
+    "oh", "ah", "then", "ja", "nei", "jo", "greit", "fint", "flott", "javel", "akkurat", "nettopp", "sant",
 ];
 
 /// Whether `text` only takes in what was said, with no word of its own: an acknowledgement.
