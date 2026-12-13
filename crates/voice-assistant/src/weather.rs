@@ -138,7 +138,7 @@ fn screen(met: &Met, now: jiff::Timestamp, tz: &TimeZone) -> Option<serde_json::
         .map(|s| {
             let rain = s.data.next_1_hours.as_ref().and_then(|p| p.details.as_ref()?.precipitation_amount);
             serde_json::json!({
-                "hour": s.time.to_zoned(tz.clone()).hour(),
+                "hour": s.time.to_zoned_datetime(tz.clone()).hour(),
                 "temp": s.data.instant.details.air_temperature.map(f64::round),
                 "code": s.data.symbol().map_or(3, symbol_to_code),
                 "rain": rain.unwrap_or(0.0),
@@ -267,10 +267,10 @@ fn forecast(met: &Met, now: jiff::Timestamp, tz: &TimeZone) -> Option<Forecast> 
     // The step for this hour: the last one that has started.
     let current = steps.iter().rev().find(|s| s.time <= now).or(steps.first())?;
     let hour = jiff::SignedDuration::from_hours(1);
-    let local = |s: &Step| s.time.to_zoned(tz.clone()).datetime();
+    let local = |s: &Step| s.time.to_zoned_datetime(tz.clone()).datetime();
     let ahead: Vec<&Step> = steps.iter().filter(|s| s.time + hour > now).collect();
     let mut days = Vec::new();
-    let mut date = now.to_zoned(tz.clone()).date();
+    let mut date = now.to_zoned_datetime(tz.clone()).date();
     loop {
         let day: Vec<&Step> = ahead.iter().copied().filter(|s| local(s).date() == date).collect();
         let temps: Vec<f64> = day.iter().filter_map(|s| s.data.instant.details.air_temperature).collect();
@@ -308,7 +308,7 @@ fn forecast(met: &Met, now: jiff::Timestamp, tz: &TimeZone) -> Option<Forecast> 
         })
         .collect();
     Some(Forecast {
-        now: now.to_zoned(tz.clone()).datetime(),
+        now: now.to_zoned_datetime(tz.clone()).datetime(),
         current: Current {
             temperature_2m: current.data.instant.details.air_temperature?,
             weather_code: current.data.symbol().map_or(3, symbol_to_code),

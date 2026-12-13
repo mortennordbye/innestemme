@@ -42,7 +42,7 @@ impl Worker {
             _ => return Preview::NotRun("Answering this switches or plays something, so the page does not run it."),
         };
         let answer = match &mut self.persona {
-            Some(persona) => persona.style(&answer, jiff::Zoned::now().hour() as u8),
+            Some(persona) => persona.style(&answer, jiff::ZonedDateTime::now().hour() as u8),
             None => answer,
         };
         let mut audio = Vec::new();

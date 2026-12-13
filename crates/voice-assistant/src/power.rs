@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use jiff::civil::Date;
-use jiff::{Timestamp, ToSpan, Zoned};
+use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use serde::Deserialize;
 
 use crate::lang::Lang;
@@ -263,11 +263,11 @@ impl Power {
     }
 
     pub fn answer(&mut self, query: PowerQuery, lang: Lang) -> Result<String> {
-        self.answer_at(query, lang, &Zoned::now())
+        self.answer_at(query, lang, &ZonedDateTime::now())
     }
 
     /// The answer as of `now`, which the tests fix.
-    fn answer_at(&mut self, query: PowerQuery, lang: Lang, now: &Zoned) -> Result<String> {
+    fn answer_at(&mut self, query: PowerQuery, lang: Lang, now: &ZonedDateTime) -> Result<String> {
         let today = now.date();
         let no = lang == Lang::Norwegian;
         let vat = if self.area == "NO4" { 1.0 } else { 1.25 };
@@ -335,16 +335,17 @@ impl Power {
                 let tomorrow = today.checked_add(1.day())?;
                 let mut intervals: Vec<Interval> = Vec::new();
                 let (from, to) = match when {
-                    When::Today => {
-                        (now.timestamp(), today.checked_add(1.day())?.to_zoned(now.time_zone().clone())?.timestamp())
-                    }
+                    When::Today => (
+                        now.timestamp(),
+                        today.checked_add(1.day())?.to_zoned_datetime(now.time_zone().clone())?.timestamp(),
+                    ),
                     When::Tonight => (
                         now.timestamp(),
-                        tomorrow.at(NIGHT_ENDS, 0, 0, 0).to_zoned(now.time_zone().clone())?.timestamp(),
+                        tomorrow.at(NIGHT_ENDS, 0, 0, 0).to_zoned_datetime(now.time_zone().clone())?.timestamp(),
                     ),
                     When::Tomorrow => (
-                        tomorrow.to_zoned(now.time_zone().clone())?.timestamp(),
-                        tomorrow.checked_add(1.day())?.to_zoned(now.time_zone().clone())?.timestamp(),
+                        tomorrow.to_zoned_datetime(now.time_zone().clone())?.timestamp(),
+                        tomorrow.checked_add(1.day())?.to_zoned_datetime(now.time_zone().clone())?.timestamp(),
                     ),
                 };
                 if when != When::Tomorrow {
@@ -392,12 +393,12 @@ impl Power {
             PowerQuery::Window { hours, when } => {
                 let tomorrow = today.checked_add(1.day())?;
                 let tz = now.time_zone().clone();
-                let midnight = |date: Date| date.to_zoned(tz.clone()).map(|z| z.timestamp());
+                let midnight = |date: Date| date.to_zoned_datetime(tz.clone()).map(|z| z.timestamp());
                 let (from, to) = match when {
                     None => (now.timestamp(), Timestamp::MAX),
                     Some(When::Today) => (now.timestamp(), midnight(tomorrow)?),
                     Some(When::Tonight) => {
-                        (now.timestamp(), tomorrow.at(NIGHT_ENDS, 0, 0, 0).to_zoned(tz.clone())?.timestamp())
+                        (now.timestamp(), tomorrow.at(NIGHT_ENDS, 0, 0, 0).to_zoned_datetime(tz.clone())?.timestamp())
                     }
                     Some(When::Tomorrow) => (midnight(tomorrow)?, midnight(tomorrow.checked_add(1.day())?)?),
                 };
@@ -450,7 +451,7 @@ impl Power {
                 };
                 // A start in tomorrow's day says so; the small hours read as tonight. Not when tomorrow
                 // was asked for.
-                let start_day = found.start.to_zoned(tz.clone());
+                let start_day = found.start.to_zoned_datetime(tz.clone());
                 let next_day = start_day.date() == tomorrow && start_day.hour() >= 6 && when != Some(When::Tomorrow);
                 let day = match (next_day, no) {
                     (false, _) => "",
@@ -509,7 +510,7 @@ impl Power {
 
     /// Fetches today's and tomorrow's prices unless kept; tomorrow's are published around 13:00.
     pub fn refresh(&mut self) -> Result<()> {
-        let today = Zoned::now().date();
+        let today = ZonedDateTime::now().date();
         self.day(today)?;
         self.day(today.tomorrow()?)?;
         Ok(())
@@ -517,7 +518,7 @@ impl Power {
 
     /// Whether the prices `query` needs are kept, so its answer needs no request.
     pub fn is_ready(&self, query: PowerQuery) -> bool {
-        let today = Zoned::now().date();
+        let today = ZonedDateTime::now().date();
         let kept = |date: Date| self.days.iter().any(|(d, ..)| *d == date);
         let tomorrow = matches!(
             query,
@@ -657,7 +658,7 @@ mod tests {
     fn ready_when_the_days_asked_about_are_kept() {
         let mut power = Power::new("test", "NO1");
         assert!(!power.is_ready(PowerQuery::Now));
-        let today = Zoned::now().date();
+        let today = ZonedDateTime::now().date();
         power.days.push((today, Some(Vec::new()), Instant::now()));
         assert!(power.is_ready(PowerQuery::Now));
         assert!(power.is_ready(PowerQuery::Cheapest(When::Today)));
@@ -777,11 +778,11 @@ mod tests {
     #[test]
     fn stretches_cross_midnight_and_wait_for_tomorrow() {
         // A fixed day without a daylight saving change, in the home's time zone.
-        let now: Zoned = "2026-11-02T15:00:00+01:00[Europe/Oslo]".parse().unwrap();
+        let now: ZonedDateTime = "2026-11-02T15:00:00+01:00[Europe/Oslo]".parse().unwrap();
         let tz = now.time_zone().clone();
         let today = now.date();
         let tomorrow = today.tomorrow().unwrap();
-        let midnight = |d: Date| d.to_zoned(tz.clone()).unwrap().timestamp();
+        let midnight = |d: Date| d.to_zoned_datetime(tz.clone()).unwrap().timestamp();
         let mut power = Power::new("test", "NO1");
         // Today dear all day; tomorrow cheap from 01:00 to 04:00.
         power.days.push((today, Some(hours_from(midnight(today), &[2.0; 24])), Instant::now()));

@@ -53,7 +53,7 @@ impl UnhandledLog {
     /// Appends one entry; `audio` is the recording's file name, when utterances are kept.
     pub fn record(&self, reason: Reason, heard: &str, answer: Option<&str>, audio: Option<&str>) {
         let line = json!({
-            "time": jiff::Zoned::now().strftime("%Y-%m-%d %H:%M:%S").to_string(),
+            "time": jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S").to_string(),
             "reason": reason.as_str(),
             "heard": heard,
             "answer": answer,
