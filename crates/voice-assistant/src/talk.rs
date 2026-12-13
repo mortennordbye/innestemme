@@ -354,26 +354,79 @@ const PERSONAL: &[&str] = &[
     "i", "i'm", "im", "i've", "ive", "i'd", "id", "i'll", "my", "me", "you", "you're", "youre", "your", "you've", "we",
     "we're", "our", "us", "let's", "lets", "jeg", "du", "vi", "min", "mitt", "meg", "deg",
 ];
-/// Norwegian question words, for the Norwegian chat.
-const SPØRSMÅL: &[&str] = &["hva", "hvordan", "hvorfor", "hvem", "hvor", "når", "kan", "er", "fortell"];
-/// Words heard before the opening that say nothing of it.
-const LEADING: &[&str] = &["so", "um", "uh", "oh", "and", "well", "hey", "okay", "ok", "now", "just", "but", "then"];
+/// Other words that open a question or a request: "When's Christmas?", "Write me a poem.",
+/// "Surprise me.", and the Norwegian ones ("Har du en favorittfarge?", "Gi meg en oppskrift").
+const OPENING: &[&str] = &[
+    "when's",
+    "whens",
+    "where's",
+    "wheres",
+    "why's",
+    "whys",
+    "hows",
+    "whos",
+    "isn't",
+    "aren't",
+    "don't",
+    "doesn't",
+    "didn't",
+    "can't",
+    "won't",
+    "write",
+    "help",
+    "name",
+    "translate",
+    "cheer",
+    "surprise",
+    "may",
+    "any",
+    "hello",
+    "hi",
+    "hva",
+    "hvordan",
+    "hvorfor",
+    "hvem",
+    "hvor",
+    "når",
+    "hvilken",
+    "hvilke",
+    "hvilket",
+    "har",
+    "vet",
+    "liker",
+    "synes",
+    "gi",
+    "si",
+    "fortell",
+    "vil",
+    "skal",
+    "finnes",
+];
+/// Words heard before the opening that say nothing of it; "er" is a hesitation ("Er, push and
+/// bats.") before it is the Norwegian "is".
+const LEADING: &[&str] =
+    &["so", "um", "uh", "er", "erm", "oh", "and", "well", "hey", "okay", "ok", "now", "just", "but", "then"];
 /// Asking words that ask only with a person after them: "can you", "would I"; "Will be a function
 /// of that." asks nothing.
-const MODAL: &[&str] = &["can", "could", "would", "will"];
+const MODAL: &[&str] = &["can", "could", "would", "will", "kan", "kunne"];
 
 /// Whether `request` is shaped like something said to the assistant: a question, something asked
 /// for, or talk about oneself or to it. On 6-13 Dec every one of the 11 spoken chat answers went
 /// to words that are none of these, misheard ("Proposal cat.", "Push and bats.") or the room
 /// ("It worked, let's go."), and the model gave each a meaning.
 pub fn said_to_someone(request: &str) -> bool {
-    let words = crate::dialog::words(request);
-    let mut words = words.iter().map(String::as_str).skip_while(|w| LEADING.contains(w));
-    let Some(first) = words.next() else { return false };
-    if MODAL.contains(&first) {
-        return words.next().is_some_and(|next| PERSONAL.contains(&next) || next == "u");
+    // The transcriber writes a question mark where the voice rose: none of those words had one.
+    if request.trim_end().ends_with('?') {
+        return true;
     }
-    [QUESTIONING, ASKING, PERSONAL, SPØRSMÅL].iter().any(|words| words.contains(&first))
+    let words = crate::dialog::words(request);
+    let words: Vec<&str> = words.iter().map(String::as_str).skip_while(|w| LEADING.contains(w)).collect();
+    let Some(&first) = words.first() else { return false };
+    // A person in the first two words: "Cheer me up.", "Liker du jazz", "Can you ...".
+    if words.iter().take(2).any(|w| PERSONAL.contains(w)) {
+        return true;
+    }
+    !MODAL.contains(&first) && [QUESTIONING, ASKING, OPENING].iter().any(|list| list.contains(&first))
 }
 
 /// The system prompt: who the assistant is and what it knows of the household.
@@ -463,7 +516,9 @@ impl Sentences {
     }
 
     fn finish(&mut self) -> Option<String> {
-        let rest = tidy(&std::mem::take(&mut self.text));
+        // The last sentence of a stream has no space after it, so it comes out here: "Say: what would
+        // you like to discuss next?" did (7 Dec).
+        let rest = without_say(&tidy(&std::mem::take(&mut self.text)));
         (!rest.is_empty()).then_some(rest)
     }
 }
@@ -626,6 +681,17 @@ mod tests {
             "Let's talk about cats.",
             "Um, why is the sky blue?",
             "Hva synes du om jazz?",
+            // From the review of this change.
+            "Can dogs eat chocolate?",
+            "When's Christmas?",
+            "Write me a poem about autumn.",
+            "Help me plan dinner.",
+            "Surprise me.",
+            "How\u{2019}s it going",
+            "Tea or coffee?",
+            "Liker du jazz?",
+            "Gi meg en oppskrift på boller.",
+            "Har du en favorittfarge",
         ] {
             assert!(said_to_someone(said), "{said}");
         }
@@ -638,6 +704,8 @@ mod tests {
             "Will be a function of that.",
             "Okay.",
             "Mm-hmm.",
+            "Er, push and bats.",
+            "Kan være.",
             "",
         ] {
             assert!(!said_to_someone(heard), "{heard}");
@@ -652,5 +720,8 @@ mod tests {
             vec!["What would you like to discuss next?"]
         );
         assert_eq!(without_say("Say what you like."), "Say what you like.");
+        let mut sentences = Sentences::default();
+        assert!(sentences.push("Say: what would you like to discuss next?").is_empty());
+        assert_eq!(sentences.finish().as_deref(), Some("What would you like to discuss next?"));
     }
 }
