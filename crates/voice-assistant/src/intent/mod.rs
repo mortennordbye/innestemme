@@ -226,7 +226,21 @@ const JOKE_STEMS: &[&str] = &["joke", "joik", "vits"];
 /// "Funny" asks for a joke only with one of these: "say something funny", "si noe morsomt". The TV's
 /// "Well, it's a funny one." got a joke (6 Dec).
 const FUNNY_STEMS: &[&str] = &["funny", "morsom"];
-const FUNNY_ASKED: &[&str] = &["something", "anything", "tell", "say", "noe", "si", "fortell"];
+const FUNNY_ASKED: &[&str] = &[
+    "something",
+    "anything",
+    "tell",
+    "say",
+    "be",
+    "story",
+    "stories",
+    "noe",
+    "si",
+    "fortell",
+    "være",
+    "historie",
+    "historier",
+];
 
 /// "Which lights are on", "is anything left on", "står det noe lys på", "er lyset på i stua".
 /// The word a question opens with once lead-ins are skipped: "so did I leave the lights on" ->
@@ -748,6 +762,9 @@ mod tests {
             assert_eq!(parse(text), Intent::Joke, "{text}");
         }
         assert_ne!(parse("Well, it's a funny one."), Intent::Joke);
+        for text in ["be funny", "funny story please", "kan du være morsom", "har du en morsom historie"] {
+            assert_eq!(parse(text), Intent::Joke, "{text}");
+        }
     }
 
     #[test]

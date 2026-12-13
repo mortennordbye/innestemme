@@ -503,7 +503,12 @@ fn music_core(words: &[String]) -> Option<MusicCommand> {
         return Some(MusicCommand::Stop);
     }
     // "Put the music on hold" (9 Dec), "hold the music"; not "hold on, skip this song".
-    let on_hold = words.windows(2).any(|p| (p[0] == "on" && p[1] == "hold") || (p[0] == "hold" && p[1] == "the"));
+    // At the end or the start only, and never with a resume: "resume the music on hold", "music on
+    // hold is terrible".
+    let on_hold = (words.ends_with(&["on".to_owned(), "hold".to_owned()])
+        || words.first().is_some_and(|w| w == "hold") && words.get(1).is_some_and(|w| w == "the"))
+        && !has("resume")
+        && !has("unpause");
     if has("pause") || (about_music && (on_hold || ["off", "av"].iter().any(|w| has(w)))) {
         return Some(MusicCommand::Pause);
     }
@@ -563,7 +568,8 @@ fn music_core(words: &[String]) -> Option<MusicCommand> {
     // "It" only right after a verb ("set it to 40 percent"): "Before it leaves up these pictures,
     // right?" set the volume up (11 Dec), "... a green of it for error, he allowed 30 percent" to 32.
     const IT_VERBS: &[&str] = &[
-        "turn", "set", "put", "crank", "pump", "bring", "make", "bump", "dial", "take", "knock", "get", "skru", "sett",
+        "turn", "set", "put", "crank", "pump", "bring", "make", "bump", "dial", "take", "knock", "get", "change",
+        "adjust", "drop", "push", "kick", "ramp", "jack", "boost", "skru", "sett",
     ];
     let is_volume = |i: usize| {
         VOLUME.contains(&words[i].as_str()) || (words[i] == "it" && i > 0 && IT_VERBS.contains(&words[i - 1].as_str()))
@@ -698,6 +704,11 @@ mod tests {
         assert_eq!(music("hold on, skip this song"), Some(Next));
         assert_eq!(music("hold on, turn the music down"), Some(Quieter));
         assert_eq!(music("hold the music"), Some(Pause));
+        assert_eq!(music("resume the music on hold"), Some(Resume));
+        assert_ne!(music("music on hold is terrible"), Some(Pause));
+        assert_eq!(music("change it to 30 percent"), Some(VolumeTo(30)));
+        assert_eq!(music("drop it down a bit"), Some(Quieter));
+        assert_eq!(music("kick it up a notch"), Some(Louder));
         assert_ne!(music("change song to Hello"), Some(Next));
         assert_eq!(music("previous song"), Some(Previous));
         assert_eq!(music("turn it up"), Some(Louder));

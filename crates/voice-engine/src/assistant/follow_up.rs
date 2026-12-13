@@ -200,25 +200,49 @@ pub(super) fn room_talk(text: &str) -> bool {
     text.split_whitespace().count() > FOLLOW_UP_MOST_WORDS && !sounds_like_a_request(text)
 }
 
-/// Openings of a remark about the weather rather than a question about it: "It's cold!".
+/// Openings of a remark about the weather rather than a question about it: "It's cold!", "Det
+/// regner.". Not "I", "you" or "we": "I want the weather", "you know what the weather is tomorrow".
 const REMARK_OPENINGS: &[&str] = &[
-    "it's", "its", "it", "that's", "thats", "that", "this", "there's", "i", "i'm", "im", "we", "we're", "you",
-    "you're", "they", "they're", "he", "he's", "she", "she's", "my", "our", "his", "her", "their",
+    "it's", "its", "it", "that's", "thats", "that", "this", "there's", "i'm", "im", "we're", "you're", "they",
+    "they're", "he", "he's", "she", "she's", "my", "our", "his", "her", "their", "det", "det's",
 ];
-/// Words heard before an opening that say nothing of it.
-const REMARK_FILLER: &[&str] = &["well", "so", "oh", "and", "but", "yeah", "um", "uh", "now"];
+/// Words before an opening that say nothing of it, besides `REQUEST_FILLER` and `SOUNDS`.
+const REMARK_FILLER: &[&str] = &["well", "but", "yeah", "right", "brr"];
 
-/// Whether a sentence of `text` that is a weather request is not a remark: after a wake without the
-/// name, the TV's "What do you like about pork? It's cold! Should I come here?" got the weather
-/// (6 Dec). "Weather?" and "Blir det regn i helgen?" are asked.
+/// The sentences of `text`: a stop ends one only before a space or at the end, so "2.5 degrees" and
+/// "Mr. Smith" stay whole enough.
+fn sentences(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let next_blank = chars.peek().is_none_or(|(_, n)| n.is_whitespace());
+        if matches!(c, '.' | '?' | '!') && next_blank {
+            parts.push(&text[start..i + c.len_utf8()]);
+            start = i + c.len_utf8();
+        }
+    }
+    if start < text.len() {
+        parts.push(&text[start..]);
+    }
+    parts
+}
+
+/// Whether a sentence of `text` that is a weather request is asked, not remarked: after a wake
+/// without the name, the TV's "What do you like about pork? It's cold! Should I come here?" got the
+/// weather (6 Dec). A question mark asks ("It's going to rain tomorrow?"), as does any other opening
+/// ("Weather?", "Blir det regn i helgen?").
 pub(super) fn weather_asked(text: &str) -> bool {
     let remark = |sentence: &str| {
-        voice_assistant::dialog::words(sentence)
-            .iter()
-            .find(|w| !REMARK_FILLER.contains(&w.as_str()))
-            .is_some_and(|w| REMARK_OPENINGS.contains(&w.as_str()))
+        let filler = |w: &str| REQUEST_FILLER.contains(&w) || SOUNDS.contains(&w) || REMARK_FILLER.contains(&w);
+        !sentence.trim_end().ends_with('?')
+            && voice_assistant::dialog::words(sentence)
+                .iter()
+                .find(|w| !filler(w))
+                .is_some_and(|w| REMARK_OPENINGS.contains(&w.as_str()))
     };
-    text.split_inclusive(['.', '?', '!'])
+    sentences(text)
+        .into_iter()
         .any(|sentence| matches!(intent::parse(sentence), Intent::Weather { .. }) && !remark(sentence))
 }
 
@@ -454,14 +478,25 @@ mod tests {
 
     #[test]
     fn weather_asked_or_remarked() {
-        for asked in
-            ["Weather?", "weather tomorrow", "Is it cold outside?", "Blir det regn i helgen?", "Rain tomorrow?"]
-        {
+        for asked in [
+            "Weather?",
+            "weather tomorrow",
+            "Is it cold outside?",
+            "Blir det regn i helgen?",
+            "Rain tomorrow?",
+            "I want the weather",
+            "it's going to rain tomorrow?",
+        ] {
             assert!(weather_asked(asked), "{asked}");
         }
-        for remark in
-            ["What do you like about pork? It's cold! Should I come here?", "Well, it's raining.", "I'm cold."]
-        {
+        for remark in [
+            "What do you like about pork? It's cold! Should I come here?",
+            "Well, it's raining.",
+            "I'm cold.",
+            "Okay, it's cold!",
+            "Det regner.",
+            "It's 2.5 degrees outside.",
+        ] {
             assert!(!weather_asked(remark), "{remark}");
         }
     }
