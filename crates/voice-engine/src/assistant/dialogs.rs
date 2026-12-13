@@ -997,11 +997,15 @@ fn leaving_heard_without_the_i_am_needs_the_name() {
     assert!(answer.contains("See you later"), "{answer}");
     let answer = said(dialog.say("Jarvis, leaving"));
     assert!(answer.contains("See you later"), "{answer}");
+    // 13 Dec: "Hey Jarvis, I'm leaving." was heard as "I'm eating." and got "Enjoy your meal."
+    let answer = said(dialog.say("Hey Jarvis, I'm eating."));
+    assert!(answer.contains("See you later"), "{answer}");
     // In the follow-up window, without the name: not for the assistant.
     assert!(dialog.worker.conversation.follow_up());
     ha.take_calls();
     assert_eq!(dialog.say("Leaving."), None);
     assert_eq!(dialog.say("You're leaving."), None);
+    assert_eq!(dialog.say("I'm eating."), None);
     // A wake word whose name check found no name is as unsure.
     dialog.worker.woken(Instant::now(), WakeName::Heard);
     dialog.worker.conversation.set_wake_named(Some(false));

@@ -613,6 +613,9 @@ pub fn misheard_leaving(words: &[String]) -> bool {
             // "I'm leaving" after "Hey Jarvis" (12 Dec).
             | "that is leaving"
             | "that's leaving"
+            // "Hey Jarvis, I'm leaving." (13 Dec); only with the name, and never in a longer sentence.
+            | "i'm eating"
+            | "im eating"
     )
 }
 
@@ -1904,6 +1907,8 @@ mod tests {
         assert!(misheard("okay, leaving"));
         assert!(misheard("you are leaving"));
         assert!(misheard("That is leaving."));
+        assert!(misheard("I'm eating."));
+        assert!(!misheard("I'm eating dinner."));
         assert!(!misheard("you're leaving already?"));
         assert!(!misheard("the leaving party"));
         assert!(!misheard("I'm leaving"));
