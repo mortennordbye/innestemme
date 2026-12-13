@@ -832,6 +832,9 @@ impl Worker {
             && self.config.talk.is_some()
             && (addressed || named_wake)
             && !self.in_talk()
+            // A chat said to with the name after its window closed goes on ("Jarvis, the second
+            // album sounds good." after jazz).
+            && !self.talking_with_model()
             && !voice_assistant::talk::said_to_someone(&request);
         self.request_audio = audio.to_vec();
         self.answer(&request, heard.lang, start);
@@ -892,11 +895,21 @@ impl Worker {
             return;
         };
         if let Some((talked, raw)) = self.talked.take() {
-            self.conversation.last_talk = Some(Instant::now());
-            self.conversation.model_talk = Some(Instant::now());
+            // The model's sorry for words it could not make sense of opens no chat: the room's next
+            // words would go to it unfiltered.
+            let phrase = voice_assistant::dialog::phrase(&answer.replace('\u{2019}', "'"));
+            let phrase = phrase.trim_end_matches(" sir");
+            // With an honorific worked in ("Sorry, sir, I didn't get that."), or in Norwegian; not
+            // "Sorry, I didn't get that part, but ...".
+            let not_caught = (phrase.starts_with("sorry") && phrase.ends_with("didn't get that"))
+                || (phrase.starts_with("beklager") && phrase.ends_with("fikk jeg ikke med meg"));
+            if !not_caught {
+                self.conversation.last_talk = Some(Instant::now());
+                self.conversation.model_talk = Some(Instant::now());
+                // The request and the model's own words, as the server's cache holds them.
+                self.conversation.remember(&voice_assistant::talk::as_meant(text), raw);
+            }
             self.conversation.answered(text);
-            // The request and the model's own words, as the server's cache holds them.
-            self.conversation.remember(&voice_assistant::talk::as_meant(text), raw);
             let turn = self.turn_for(text, Some(answer.clone()), Outcome::Answered, start);
             info!(request = text, answer, ?lang, skill = turn.skill, after = ?start.elapsed(), "answering");
             self.turn = Some(turn);
@@ -1048,7 +1061,7 @@ impl Worker {
             let sorry = if lang == Lang::Norwegian {
                 "Beklager, det fikk jeg ikke med meg."
             } else {
-                "Sorry, I didn't get that."
+                voice_assistant::talk::NOT_CAUGHT
             };
             return Some(sorry.into());
         }

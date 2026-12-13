@@ -1,8 +1,9 @@
 # Development
 
 ```
-make test     # cargo test --workspace
-make lint     # cargo clippy --workspace --all-targets -- -D warnings
+make test     # cargo test --workspace, after the size guard
+make lint     # cargo clippy --workspace --all-targets -- -D warnings, after the size guard
+make guard    # remove a build profile over 8 GB (scripts/target-guard.sh), keeping the data in target/
 rustfmt --edition 2021 <changed files>   # a plain `cargo fmt` also rewrites a few hand-formatted spots
 ```
 

@@ -90,7 +90,7 @@ wording such as "AI-generated", and code, docs and PR bodies, are only guarded b
 - `target/` holds data next to the build output: recordings (`utterances`, `testset`), `corpus`, `replay` and the
   logs. Never run a plain `cargo clean` or `rm -rf target`; free space with `make clean-build` (dev build and the
   corpus builds). A worktree under `.claude/worktrees` builds its own target, so remove it when its work is merged.
-- Disk space: `make build`, `make test` and `make lint` first run `scripts/target-guard.sh`, which removes a build
-  profile (`target/debug`, `target/release`) once it passes 8 GB; plain `cargo` commands skip it, so run
-  `make guard` after a session of them. `scripts/corpus/compare.sh` removes its 3.5 GB of build trees when it is
+- Disk space: `scripts/target-guard.sh` removes a build profile once it passes 8 GB: `make test` and `make lint`
+  check `target/debug`, `make build` checks `target/release`, `make guard` both. Plain `cargo` commands skip it, so
+  run `make guard` after a session of them. `scripts/corpus/compare.sh` removes its 3.5 GB of build trees when it is
   done. A model or Docker image pulled for a one-off test is removed afterwards.

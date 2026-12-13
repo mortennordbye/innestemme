@@ -332,7 +332,7 @@ impl Worker {
             // is pending `unnamed` is false.
             && (named || conversation.wake_named() == Some(true) || self.talk_reply(request))
             // Said to it by the name, words not shaped like talk get a sorry, not the model.
-            && (self.in_talk() || talk::said_to_someone(request))
+            && (self.in_talk() || self.talking_with_model() || talk::said_to_someone(request))
     }
 
     /// Stops a run begun on a draft that no answer took.
@@ -363,8 +363,7 @@ impl Worker {
         }
         let acknowledged = super::follow_up::an_acknowledgement(heard);
         if self.in_talk() {
-            let asked =
-                self.conversation.history.back().is_some_and(|(_, turn)| turn.assistant.trim_end().ends_with('?'));
+            let asked = self.conversation.history.back().is_some_and(|(_, turn)| turn.assistant.contains('?'));
             return short && !self.tail_echo(heard) && (asked || !acknowledged);
         }
         let after_named = self.config.talk.is_some()

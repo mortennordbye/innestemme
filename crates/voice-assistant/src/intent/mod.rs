@@ -227,6 +227,22 @@ const JOKE_STEMS: &[&str] = &["joke", "joik", "vits"];
 /// "Well, it's a funny one." got a joke (6 Dec).
 const FUNNY_STEMS: &[&str] = &["funny", "morsom"];
 const FUNNY_ASKED: &[&str] = &["something", "anything", "tell", "say", "noe", "si", "fortell"];
+/// Or asked in its own shape: "be funny", "funny story please", "kan du være morsom", "er du morsom",
+/// "har du en morsom historie". Remarks are not: "That would be funny.", "That's not funny, please
+/// stop.", "Do you think that's funny?", "Har du det morsomt?".
+fn funny_asked(words: &[String]) -> bool {
+    let w: Vec<&str> = words.iter().map(String::as_str).collect();
+    let funny = |w: &str| FUNNY_STEMS.iter().any(|s| w.starts_with(s));
+    let Some(at) = w.iter().position(|x| funny(x)) else { return false };
+    let before = at.checked_sub(1).map(|i| w[i]).unwrap_or_default();
+    let to_you = w.iter().take(3).any(|x| ["you", "du"].contains(x));
+    FUNNY_ASKED.iter().any(|a| w.contains(a))
+        || ["be", "vær"].contains(&w[0])
+        // "please" closing the request, the funny word just before it.
+        || (w.last() == Some(&"please") && w.len() - at <= 3 && at == 0)
+        || (to_you && ["be", "være", "a", "an", "any", "en", "noen"].contains(&before))
+        || (matches!(w.as_slice(), ["are" | "er", "you" | "du", x] if funny(x)))
+}
 
 /// "Which lights are on", "is anything left on", "står det noe lys på", "er lyset på i stua".
 /// The word a question opens with once lead-ins are skipped: "so did I leave the lights on" ->
@@ -437,7 +453,7 @@ fn rules(text: &str, notes: bool) -> Intent {
         return Intent::Date;
     }
     let stem = |stems: &[&str]| words.iter().any(|w| stems.iter().any(|s| w.starts_with(s)));
-    if stem(JOKE_STEMS) || (stem(FUNNY_STEMS) && words.iter().any(|w| FUNNY_ASKED.contains(&w.as_str()))) {
+    if stem(JOKE_STEMS) || (stem(FUNNY_STEMS) && funny_asked(&words)) {
         return Intent::Joke;
     }
     let has = |w: &str| words.iter().any(|x| x == w);
@@ -748,6 +764,24 @@ mod tests {
             assert_eq!(parse(text), Intent::Joke, "{text}");
         }
         assert_ne!(parse("Well, it's a funny one."), Intent::Joke);
+        for text in
+            ["be funny", "funny story please", "kan du være morsom", "har du en morsom historie", "er du morsom"]
+        {
+            assert_eq!(parse(text), Intent::Joke, "{text}");
+        }
+        for text in [
+            "That would be funny.",
+            "It's a funny story.",
+            "Funny story, I met him.",
+            "Det var en morsom historie.",
+            "That's not funny, please stop.",
+            "Do you think that's funny?",
+            "Do you find that funny",
+            "Can you believe how funny that was",
+            "Har du det morsomt?",
+        ] {
+            assert_ne!(parse(text), Intent::Joke, "{text}");
+        }
     }
 
     #[test]

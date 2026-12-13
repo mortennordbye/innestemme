@@ -24,6 +24,7 @@ help:
 	@echo "make test       cargo test --workspace"
 	@echo "make lint       cargo clippy with warnings as errors"
 	@echo "make clean-build free disk: remove the dev build and corpus builds, keep data and release"
+	@echo "make guard      remove a build profile over 8 GB (test and lint check dev, build checks release)"
 
 tools:
 	@command -v cargo >/dev/null || { echo "install Rust first: https://rustup.rs" >&2; exit 1; }
@@ -38,7 +39,8 @@ setup: build
 guard:
 	@scripts/target-guard.sh
 
-build: tools guard
+build: tools
+	@scripts/target-guard.sh release
 	cargo build --release -p voice-engine -p voice-client -p voice-bench --features $(FEATURES)
 
 # Piper speech over Wyoming, the same server Home Assistant's Piper add-on runs. Voices are cached.
@@ -88,10 +90,12 @@ firmware-flash:
 log:
 	tail -f target/assistant.log
 
-test: guard
+test:
+	@scripts/target-guard.sh dev
 	cargo test --workspace
 
-lint: guard
+lint:
+	@scripts/target-guard.sh dev
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo clippy --workspace --all-targets --features $(FEATURES) -- -D warnings
 

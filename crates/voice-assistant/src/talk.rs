@@ -287,8 +287,8 @@ const EXAMPLES: &[(&str, &str)] = &[
     ("Push and bats.", NOT_CAUGHT),
 ];
 
-/// What the model says to words that make no sense, as the rules say it to a misheard command: the
-/// speech cache holds it.
+/// What the model is asked to say to words that make no sense, the words the rules say to a
+/// misheard command.
 pub const NOT_CAUGHT: &str = "Sorry, I didn't get that.";
 
 /// Words that open something asked for; "can you" and "could you" too.
@@ -380,8 +380,6 @@ const OPENING: &[&str] = &[
     "surprise",
     "may",
     "any",
-    "hello",
-    "hi",
     "hva",
     "hvordan",
     "hvorfor",
@@ -401,14 +399,53 @@ const OPENING: &[&str] = &[
     "vil",
     "skal",
     "finnes",
+    "foreslå",
+    "anbefal",
+    "lag",
 ];
-/// Words heard before the opening that say nothing of it; "er" is a hesitation ("Er, push and
-/// bats.") before it is the Norwegian "is".
-const LEADING: &[&str] =
-    &["so", "um", "uh", "er", "erm", "oh", "and", "well", "hey", "okay", "ok", "now", "just", "but", "then"];
-/// Asking words that ask only with a person after them: "can you", "would I"; "Will be a function
-/// of that." asks nothing.
+/// What is asked for, anywhere in the words: "A poem about autumn.", "Recipe for pancakes.", "More
+/// about Coltrane.", "Foreslå en middag".
+const ASKED_FOR: &[&str] = &[
+    "poem",
+    "poems",
+    "recipe",
+    "recipes",
+    "idea",
+    "ideas",
+    "story",
+    "stories",
+    "fact",
+    "facts",
+    "advice",
+    "suggestion",
+    "suggestions",
+    "more",
+    "dikt",
+    "oppskrift",
+    "oppskrifter",
+    "ideer",
+    "historie",
+    "fakta",
+    "råd",
+    "mer",
+];
+/// Norwegian "er" opens a question with one of these after it ("Er det sant at ..."); otherwise it is
+/// a hesitation ("Er, push and bats.").
+const ER_QUESTION: &[&str] = &["det", "den", "han", "hun", "de", "dere", "du", "vi"];
+/// Words heard before the opening that say nothing of it.
+const LEADING: &[&str] = &[
+    "so", "um", "uh", "erm", "oh", "and", "well", "hey", "hi", "hello", "hei", "okay", "ok", "now", "just", "but",
+    "then",
+];
+/// Words before what is asked for: "a poem", "some ideas".
+const ARTICLES: &[&str] = &["a", "an", "the", "some", "another", "en", "et", "ei", "noen"];
+/// What follows what is asked for: "a poem about ...", "recipe for ...", "more of ...".
+const ABOUT: &[&str] =
+    &["about", "for", "on", "with", "of", "to", "from", "please", "om", "til", "på", "med", "av", "fra", "med"];
+/// Asking words that ask with anything after them but "be": "Can dogs eat chocolate", while "Will
+/// be a function of that." and "Kan være." ask nothing.
 const MODAL: &[&str] = &["can", "could", "would", "will", "kan", "kunne"];
+const MODAL_NOT_ASKING: &[&str] = &["be", "do", "være", "vært", "bli"];
 
 /// Whether `request` is shaped like something said to the assistant: a question, something asked
 /// for, or talk about oneself or to it. On 6-13 Dec every one of the 11 spoken chat answers went
@@ -426,7 +463,26 @@ pub fn said_to_someone(request: &str) -> bool {
     if words.iter().take(2).any(|w| PERSONAL.contains(w)) {
         return true;
     }
-    !MODAL.contains(&first) && [QUESTIONING, ASKING, OPENING].iter().any(|list| list.contains(&first))
+    // What is asked for opens the words, at most one word in ("A short poem about autumn.", "Fun
+    // fact about octopuses."), and what it is about follows: anywhere, "Good idea.", "In fact, ..."
+    // and "No more." from the room counted.
+    let asked: Vec<&str> = words.iter().copied().skip_while(|w| ARTICLES.contains(w)).collect();
+    let opens = |at: usize| {
+        asked.get(at).is_some_and(|w| ASKED_FOR.contains(w))
+            && asked.get(at + 1).is_some_and(|w| ABOUT.contains(w))
+            && (at == 0 || !["in", "no", "i", "ingen"].contains(&asked[0]))
+    };
+    if opens(0) || opens(1) {
+        return true;
+    }
+    let second = words.get(1).copied().unwrap_or_default();
+    match first {
+        // "Kan ikke du ..." asks; "Kan ikke." and "Kunne ikke være" do not.
+        _ if MODAL.contains(&first) && second == "ikke" => words.get(2).is_some_and(|w| PERSONAL.contains(w)),
+        _ if MODAL.contains(&first) => !second.is_empty() && !MODAL_NOT_ASKING.contains(&second),
+        "er" => ER_QUESTION.contains(&second),
+        _ => [QUESTIONING, ASKING, OPENING].iter().any(|list| list.contains(&first)),
+    }
 }
 
 /// The system prompt: who the assistant is and what it knows of the household.
@@ -468,7 +524,7 @@ pub fn system_prompt(context: &TalkContext) -> String {
          statement, not a question: ask back only when you cannot help without an answer. Never repeat advice you already gave. Never guess how \
          they feel, and suggest tea, rest, reading or music only when they ask for advice. You have no body: never say you feel sick, tired or hungry.\n\
          What they say reaches you through a microphone and is often misheard: when the words make no clear sense as \
-         something said to you, answer only \"Sorry, I didn't get that.\"\n\
+         something said to you, answer only \"{NOT_CAUGHT}\"\n\
          You cannot control the house from this conversation: never say you turned something on, played music or \
          set a timer, and never offer to fetch, cook or bring anything; tell them what to ask instead, such as \"{name}, turn on the kitchen lights\". About the \
          household, use only what is written here: never make up a memory, a visit or something a person said.",
@@ -692,6 +748,22 @@ mod tests {
             "Liker du jazz?",
             "Gi meg en oppskrift på boller.",
             "Har du en favorittfarge",
+            // From the second review.
+            "a poem about autumn",
+            "recipe for pancakes",
+            "more about Coltrane",
+            "can dogs eat chocolate",
+            "kan hunder spise sjokolade",
+            "er det sant at katter har ni liv",
+            "foreslå en middag",
+            "some ideas for dinner tonight",
+            "A short poem about autumn.",
+            "A bedtime story for the kids.",
+            "Fun fact about octopuses.",
+            "Quick recipe for pancakes.",
+            "En god oppskrift på pannekaker.",
+            "kan ikke du spille noe jazz",
+            "hello, what's the capital of France",
         ] {
             assert!(said_to_someone(said), "{said}");
         }
@@ -706,6 +778,16 @@ mod tests {
             "Mm-hmm.",
             "Er, push and bats.",
             "Kan være.",
+            "Hi Scott.",
+            "Good idea.",
+            "That's a good idea, let's go.",
+            "Great story, really.",
+            "Kan ikke.",
+            "In fact, it was the best season.",
+            "No more.",
+            "More.",
+            "Will do.",
+            "Kunne vært.",
             "",
         ] {
             assert!(!said_to_someone(heard), "{heard}");
