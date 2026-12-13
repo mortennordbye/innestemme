@@ -35,6 +35,7 @@ pub mod resample;
 pub mod say;
 pub mod scenes;
 pub mod sensors;
+pub mod shape;
 pub mod shopping;
 pub mod skill;
 pub mod smalltalk;

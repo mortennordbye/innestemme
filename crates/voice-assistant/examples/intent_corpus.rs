@@ -1,8 +1,9 @@
 //! What the text rules make of each heard text, for a golden comparison of two builds
 //! (`scripts/corpus/compare.sh`): the request as the worker passes it on (the name stripped from
 //! its start and its end), the `Debug` form of `intent::parse`, of `parse_without_notes` where it
-//! differs, of each part `split_commands` finds, the catalogue skill, and whether a draft that is
-//! the request is acted on at once.
+//! differs, of each part `split_commands` finds, the word filters that say yes to it (`shape`:
+//! talk for the chat model, ack, sounds, fragment, command-like, room, weather-asked,
+//! request-like), the catalogue skill, and whether a draft that is the request is acted on at once.
 //!
 //! cargo run -p voice-assistant --example intent_corpus -- [--wake Jarvis] [--catalogue] [file]
 //!
@@ -14,6 +15,7 @@ use std::io::{BufRead, Write};
 use voice_assistant::catalogue::{skill_of, SKILLS};
 use voice_assistant::dialog::WakeWord;
 use voice_assistant::intent;
+use voice_assistant::{shape, talk}; // shapes
 
 fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
@@ -68,6 +70,22 @@ fn main() -> anyhow::Result<()> {
                 writeln!(out, "  part: {part} => {:?}", intent::parse(&part))?;
             }
         }
+        // shapes: from here to the end mark, left out for a ref without the shape module (compare.sh).
+        let shapes = [
+            ("talk", talk::said_to_someone(&request)),
+            ("ack", shape::an_acknowledgement(&request)),
+            ("sounds", shape::only_sounds(&request)),
+            ("fragment", shape::a_fragment(&request)),
+            ("command-like", shape::sounds_like_a_command(&request)),
+            ("room", shape::room_talk(&request)),
+            ("weather-asked", shape::weather_asked(&request)),
+            ("request-like", shape::sounds_like_a_request(&request)),
+        ];
+        let shapes: Vec<&str> = shapes.iter().filter(|(_, yes)| *yes).map(|(name, _)| *name).collect();
+        if !shapes.is_empty() {
+            writeln!(out, "  shape: {}", shapes.join(" "))?;
+        }
+        // shapes: end
         writeln!(out, "  skill: {}", skill_of(&parsed).map_or("-", |s| s.id))?;
         if parsed.meta().complete_at_once {
             writeln!(out, "  at once")?;

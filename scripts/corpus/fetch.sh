@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Every text the live engine heard (its "heard" lines in Loki), deduplicated, to target/corpus/heard.txt
-# as `lang<TAB>text` lines, for compare.sh. The texts are household speech: they stay in target/,
+# Every text the live engine heard (its "heard" lines in Loki), deduplicated, added to
+# target/corpus/heard.txt as `lang<TAB>text` lines, for compare.sh. Loki keeps about 7 days: the texts
+# already in the file stay, so a weekly run keeps all the house has heard. The texts are household speech: they stay in target/,
 # which git ignores. Wake word checks are not requests and are left out.
 #   fetch.sh [days back, default 90]
 # Needs Loki port-forwarded to LOKI (default http://127.0.0.1:3100):
@@ -22,6 +23,11 @@ for ((t = FROM; t < TO; t += STEP)); do
     --data-urlencode limit=5000 --data-urlencode direction=forward |
     python3 -I scripts/corpus/heard.py >> "$RAW"
 done
-sort -u "$RAW" > "$OUT/heard.txt"
+before=0
+[ -s "$OUT/heard.txt" ] && before=$(wc -l < "$OUT/heard.txt" | tr -d ' ')
+touch "$OUT/heard.txt"
+sort -u "$OUT/heard.txt" "$RAW" > "$OUT/heard.new"
+mv "$OUT/heard.new" "$OUT/heard.txt"
 rm "$RAW"
-echo "$(wc -l < "$OUT/heard.txt" | tr -d ' ') unique texts in $OUT/heard.txt"
+after=$(wc -l < "$OUT/heard.txt" | tr -d ' ')
+echo "$after unique texts in $OUT/heard.txt, $((after - before)) new"
