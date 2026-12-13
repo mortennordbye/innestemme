@@ -75,7 +75,7 @@ const SPELLINGS: &[(&str, &[&str])] = &[
         &[
             "jarvis", "jarvis's", "jarvis'", "jarris", "jervis", "jarvus", "jarviss", "jarves", "javis", "jaris",
             "jarvas", "jarviz", "jarvice", "jarbis", "charvis", "jervis's", "darvis", "jargis", "ajaris", "dorvis",
-            "dravis",
+            "dravis", "hejaris",
         ],
     ),
     ("homie", &["homie", "homies", "homie's", "homey", "homy", "homi", "hommie", "homee", "homeie"]),
@@ -91,7 +91,8 @@ const SPELLINGS: &[(&str, &[&str])] = &[
 /// Everyday words a transcriber writes for the name in a wake word ("Hey German."). They count only
 /// right after a greeting and only in the wake word's own audio, which the wake word model already
 /// scored as a near miss.
-const AFTER_GREETING: &[(&str, &[&str])] = &[("jarvis", &["german", "germans", "drivers", "doris", "james"])];
+/// "Hey Jerry Bus." (10 Dec).
+const AFTER_GREETING: &[(&str, &[&str])] = &[("jarvis", &["german", "germans", "drivers", "doris", "james", "jerry"])];
 
 /// The assistant's name as the transcript shows it: the name itself plus known spellings.
 #[derive(Clone, Debug)]
@@ -325,10 +326,13 @@ mod tests {
             "Hey James.",
             // The name check, 27 Nov.
             "Scratch. Hey Dorvis.",
+            // 8 and 10 Dec.
+            "Hejaris",
+            "How do you like Eve? Hey Jerry Bus.",
         ] {
             assert!(wake.in_wake_word(heard), "{heard}");
         }
-        for heard in ["German.", "The drivers are late.", "Doris called.", "Yeah.", "", "Hey there."] {
+        for heard in ["German.", "The drivers are late.", "Doris called.", "Yeah.", "", "Hey there.", "Jerry called."] {
             assert!(!wake.in_wake_word(heard), "{heard}");
         }
         // Elsewhere they are the words they are.

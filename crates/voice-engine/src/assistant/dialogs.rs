@@ -1718,6 +1718,21 @@ fn open_talk_after_a_wake_word_without_the_name_is_the_room() {
     assert!(chat.asked.lock().unwrap().is_empty());
 }
 
+/// 6 December 2026: wakes on the TV without the name got a joke ("Well, it's a funny one.") and
+/// the weather ("What do you like about pork? It's cold! Should I come here?").
+#[test]
+fn the_tv_after_a_wake_without_the_name_gets_no_joke_or_weather() {
+    let mut dialog = Dialog::new(None);
+    for heard in ["Well, it's a funny one.", "What do you like about pork? It's cold! Should I come here?"] {
+        dialog.worker.conversation.wake =
+            Some(Wake { at: Instant::now() - Duration::from_secs(5), named: Some(false) });
+        assert_eq!(dialog.say(heard), None, "{heard}");
+    }
+    // Asked for, the weather is still answered.
+    dialog.worker.conversation.wake = Some(Wake { at: Instant::now() - Duration::from_secs(5), named: Some(false) });
+    assert!(dialog.say("What's the weather like today?").is_some());
+}
+
 /// 23 and 24 November 2026: a false wake on the TV, its first words dropped ("What a poster?"),
 /// then "The nightmare." went to the chat model, which talked over the room.
 #[test]

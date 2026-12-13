@@ -157,7 +157,9 @@ pretend to do them; the answer is "Sorry, I didn't get that." The same goes for 
 names a thing of the house (lights, lamp, music, TV, volume, ...) and does not open like talk ("Of all the lights."
 was "turn off all the lights" with its opening cut, 29 Nov). A scrap after the wake word, at most one word besides
 fillers and sounds ("Wow.", "So", "And then"), is a turn that a pause cut short: it gets no reply (log `a fragment;
-no reply`), and the rest of the request comes as the next utterance. A short reply in a chat is not a scrap. Words go
+no reply`), and the rest of the request comes as the next utterance. A short reply in a chat is not a scrap. After a wake without the name (mostly the TV), the weather is
+answered only when a weather sentence does not open like a remark: "What do you like about pork? It's cold!" got the
+weather (6 Dec), "Weather?" still does. Words go
 to the chat model only when they are shaped like something said to it (`said_to_someone`): they open like a question
 ("what", "how", "do", ...), ask for something ("tell", "give", "can you"), or talk about oneself or to it ("I",
 "my", "you", "let's"). On 6-13 Dec every spoken chat answer went to words that were none of these, misheard

@@ -502,7 +502,9 @@ fn music_core(words: &[String]) -> Option<MusicCommand> {
     if about_music && (has("stop") || has("stopp")) {
         return Some(MusicCommand::Stop);
     }
-    if has("pause") || (about_music && ["off", "av"].iter().any(|w| has(w))) {
+    // "Put the music on hold" (9 Dec), "hold the music"; not "hold on, skip this song".
+    let on_hold = words.windows(2).any(|p| (p[0] == "on" && p[1] == "hold") || (p[0] == "hold" && p[1] == "the"));
+    if has("pause") || (about_music && (on_hold || ["off", "av"].iter().any(|w| has(w)))) {
         return Some(MusicCommand::Pause);
     }
     if has("resume") || has("unpause") || (about_music && ["continue", "fortsett", "start"].iter().any(|w| has(w))) {
@@ -547,13 +549,25 @@ fn music_core(words: &[String]) -> Option<MusicCommand> {
     // "Kan du hoppe til neste", "ta neste": a skip verb with it is music too.
     let skip_verb = ["hopp", "hoppe", "ta", "gå", "go", "skip"].iter().any(|w| has(w));
     let next = has("next") || has("neste");
-    if has("skip") || (next && !about_when && (about_music || skip_verb || words.len() <= 3)) {
+    // "Change songs.", and "Escape Song." for "skip song" (8 Dec).
+    let song = ["song", "songs", "track", "tracks"].iter().any(|w| has(w));
+    // Not "change song to Hello": a song is named.
+    let change = ["change", "escape"].iter().any(|w| has(w)) && song && words.len() <= 4 && !has("to");
+    if has("skip") || change || (next && !about_when && (about_music || skip_verb || words.len() <= 3)) {
         return Some(MusicCommand::Next);
     }
     if has("previous") || has("forrige") {
         return Some(MusicCommand::Previous);
     }
-    const VOLUME: &[&str] = &["volume", "volumet", "sound", "lyd", "lyden", "turn", "skru", "it", "music", "musikken"];
+    const VOLUME: &[&str] = &["volume", "volumet", "sound", "lyd", "lyden", "turn", "skru", "music", "musikken"];
+    // "It" only right after a verb ("set it to 40 percent"): "Before it leaves up these pictures,
+    // right?" set the volume up (11 Dec), "... a green of it for error, he allowed 30 percent" to 32.
+    const IT_VERBS: &[&str] = &[
+        "turn", "set", "put", "crank", "pump", "bring", "make", "bump", "dial", "take", "knock", "get", "skru", "sett",
+    ];
+    let is_volume = |i: usize| {
+        VOLUME.contains(&words[i].as_str()) || (words[i] == "it" && i > 0 && IT_VERBS.contains(&words[i - 1].as_str()))
+    };
     // "Lower the brightness", "turn the lights down": the lights, unless the sound is named too.
     let sound = ["volume", "volumet", "sound", "lyd", "lyden", "music", "musikk", "musikken"].iter().any(|w| has(w));
     let lights = ["brightness", "lysstyrke", "lysstyrken"].iter().any(|w| has(w))
@@ -561,11 +575,11 @@ fn music_core(words: &[String]) -> Option<MusicCommand> {
     if lights && !sound {
         return None;
     }
-    let volume = words.iter().any(|w| VOLUME.contains(&w.as_str()));
+    let first_volume = (0..words.len()).find(|&i| is_volume(i));
+    let volume = first_volume.is_some();
     // "Up" and "down" only after a volume word ("turn it up", "skru ned lyden"): in "show the bus
     // times ... up it" the "it" comes too late to be turned up.
     let particle = |list: &[&str]| {
-        let first_volume = words.iter().position(|w| VOLUME.contains(&w.as_str()));
         words.iter().enumerate().any(|(i, w)| list.contains(&w.as_str()) && first_volume.is_some_and(|v| v < i))
     };
     let up =
@@ -671,6 +685,20 @@ mod tests {
         assert_eq!(music("next song"), Some(Next));
         assert_eq!(music("skip this one"), Some(Next));
         assert_eq!(music("neste sang"), Some(Next));
+        // Heard 8 and 9 Dec.
+        assert_eq!(music("Change songs."), Some(Next));
+        assert_eq!(music("Escape Song."), Some(Next));
+        assert_eq!(music("We've now put the music on hold."), Some(Pause));
+        assert_eq!(music("Before it leaves up these pictures, right?"), None);
+        assert_eq!(music("set it to 40 percent"), Some(VolumeTo(40)));
+        assert_eq!(music("crank it up"), Some(Louder));
+        assert_eq!(music("bump it up"), Some(Louder));
+        assert_eq!(music("make it 30 percent"), Some(VolumeTo(30)));
+        assert_eq!(music("dial it down"), Some(Quieter));
+        assert_eq!(music("hold on, skip this song"), Some(Next));
+        assert_eq!(music("hold on, turn the music down"), Some(Quieter));
+        assert_eq!(music("hold the music"), Some(Pause));
+        assert_ne!(music("change song to Hello"), Some(Next));
         assert_eq!(music("previous song"), Some(Previous));
         assert_eq!(music("turn it up"), Some(Louder));
         assert_eq!(music("louder"), Some(Louder));

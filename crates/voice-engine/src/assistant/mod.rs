@@ -74,7 +74,7 @@ use crate::screen::Screen;
 use crate::unhandled::{Reason, UnhandledLog};
 
 use conversation::{AfterAnswer, Awaiting, Conversation, PendingChoice, PendingRetry, TurnEnd, Wake};
-use follow_up::{a_fragment, only_sounds, room_talk};
+use follow_up::{a_fragment, only_sounds, room_talk, weather_asked};
 use home::confirmation;
 use hush::{HUSH_CAP, HUSH_QUIET};
 use leads::capitalize;
@@ -818,7 +818,10 @@ impl Worker {
         // was 9 words that do not open like a request (23 Nov).
         let room = !addressed && (self.conversation.wake.is_none() || unnamed) && room_talk(&as_heard) && !talk_on;
         let chat = !addressed && unnamed && matches!(parsed, Intent::SmallTalk(_));
-        if !pending && (scrap || room || chat || (!addressed && unknown && self.config.llm.is_none() && !talk_on)) {
+        let weather =
+            !addressed && unnamed && !joined && matches!(parsed, Intent::Weather { .. }) && !weather_asked(&as_heard);
+        let unasked = scrap || room || chat || weather;
+        if !pending && (unasked || (!addressed && unknown && self.config.llm.is_none() && !talk_on)) {
             info!(text = heard.text, "not addressed");
             self.not_understood(&heard.text, audio, ended, heard.lang, start);
             return;
