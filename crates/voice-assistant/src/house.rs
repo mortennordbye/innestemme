@@ -605,7 +605,14 @@ pub fn misheard_leaving(words: &[String]) -> bool {
     let start = words.iter().position(|w| !OPENERS.contains(&w.as_str())).unwrap_or(words.len());
     matches!(
         words[start..].join(" ").as_str(),
-        "leaving" | "you're leaving" | "you are leaving" | "you're leaving now" | "your leaving"
+        "leaving"
+            | "you're leaving"
+            | "you are leaving"
+            | "you're leaving now"
+            | "your leaving"
+            // "I'm leaving" after "Hey Jarvis" (12 Dec).
+            | "that is leaving"
+            | "that's leaving"
     )
 }
 
@@ -1896,6 +1903,7 @@ mod tests {
         assert!(misheard("You're leaving."));
         assert!(misheard("okay, leaving"));
         assert!(misheard("you are leaving"));
+        assert!(misheard("That is leaving."));
         assert!(!misheard("you're leaving already?"));
         assert!(!misheard("the leaving party"));
         assert!(!misheard("I'm leaving"));

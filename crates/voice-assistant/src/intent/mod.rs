@@ -222,7 +222,11 @@ fn is_date_question(words: &[String]) -> bool {
 
 /// "joke", "vits" and their forms; checked before weather, so "a joke about the weather" is a joke.
 /// "joik" is how NB-Whisper sometimes spells "joke".
-const JOKE_STEMS: &[&str] = &["joke", "joik", "vits", "morsom", "funny"];
+const JOKE_STEMS: &[&str] = &["joke", "joik", "vits"];
+/// "Funny" asks for a joke only with one of these: "say something funny", "si noe morsomt". The TV's
+/// "Well, it's a funny one." got a joke (6 Dec).
+const FUNNY_STEMS: &[&str] = &["funny", "morsom"];
+const FUNNY_ASKED: &[&str] = &["something", "anything", "tell", "say", "noe", "si", "fortell"];
 
 /// "Which lights are on", "is anything left on", "står det noe lys på", "er lyset på i stua".
 /// The word a question opens with once lead-ins are skipped: "so did I leave the lights on" ->
@@ -432,7 +436,8 @@ fn rules(text: &str, notes: bool) -> Intent {
     if is_date_question(&words) {
         return Intent::Date;
     }
-    if words.iter().any(|w| JOKE_STEMS.iter().any(|s| w.starts_with(s))) {
+    let stem = |stems: &[&str]| words.iter().any(|w| stems.iter().any(|s| w.starts_with(s)));
+    if stem(JOKE_STEMS) || (stem(FUNNY_STEMS) && words.iter().any(|w| FUNNY_ASKED.contains(&w.as_str()))) {
         return Intent::Joke;
     }
     let has = |w: &str| words.iter().any(|x| x == w);
@@ -742,6 +747,7 @@ mod tests {
         ] {
             assert_eq!(parse(text), Intent::Joke, "{text}");
         }
+        assert_ne!(parse("Well, it's a funny one."), Intent::Joke);
     }
 
     #[test]

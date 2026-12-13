@@ -200,6 +200,14 @@ pub(super) fn room_talk(text: &str) -> bool {
     text.split_whitespace().count() > FOLLOW_UP_MOST_WORDS && !sounds_like_a_request(text)
 }
 
+/// Whether a sentence of `text` that is a weather request opens like a request: after a wake
+/// without the name, "What do you like about pork? It's cold! Should I come here?" from the TV got
+/// the weather (6 Dec).
+pub(super) fn weather_asked(text: &str) -> bool {
+    text.split_inclusive(['.', '?', '!'])
+        .any(|sentence| matches!(intent::parse(sentence), Intent::Weather { .. }) && sounds_like_a_request(sentence))
+}
+
 /// Whether unrecognised speech opens like a request at all.
 pub(super) fn sounds_like_a_request(text: &str) -> bool {
     text.split_whitespace()
