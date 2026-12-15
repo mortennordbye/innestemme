@@ -1088,8 +1088,9 @@ impl<'a, D: SatelliteDevice> Bridge<'a, D> {
                 let event = match notice.kind {
                     NoticeKind::Started => TimerEvent::Started,
                     NoticeKind::Updated => TimerEvent::Updated,
-                    NoticeKind::Cancelled => TimerEvent::Cancelled,
-                    NoticeKind::Finished => TimerEvent::Finished,
+                    // Finished would make the Voice PE ring for up to 15 minutes, and only its button or
+                    // its own "stop" word ends that; the engine announces the timer once instead.
+                    NoticeKind::Cancelled | NoticeKind::Finished => TimerEvent::Cancelled,
                 };
                 self.device
                     .timer(&TimerUpdate {
@@ -1119,9 +1120,8 @@ impl<'a, D: SatelliteDevice> Bridge<'a, D> {
                     }
                 });
             }
-            AssistantEvent::Announcement { text, audio, timer_ring, .. } => {
-                // A device that shows timers rings for them itself.
-                if timer_ring && self.device.info().has(feature::TIMERS) || !self.device.info().has(feature::ANNOUNCE) {
+            AssistantEvent::Announcement { text, audio, .. } => {
+                if !self.device.info().has(feature::ANNOUNCE) {
                     return Ok(());
                 }
                 let url = format!("{}{}", self.base_url, self.speech.put(&audio, SAMPLE_RATE));

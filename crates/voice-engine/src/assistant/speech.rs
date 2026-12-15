@@ -160,13 +160,13 @@ impl Worker {
 
     /// Speaks outside a conversation, after a chime. The audio also goes to satellites as an
     /// announcement.
-    pub(super) fn announce(&mut self, text: &str, chime: Vec<i16>, lang: Lang, timer_ring: bool) {
-        self.announce_on(text, chime, lang, timer_ring, AnnounceOn::Device);
+    pub(super) fn announce(&mut self, text: &str, chime: Vec<i16>, lang: Lang) {
+        self.announce_on(text, chime, lang, AnnounceOn::Device);
     }
 
     /// Text from outside (Home Assistant's) goes through `speak_live`, never into the speech
     /// cache: it is anything at all, and each one would stay on disk.
-    fn announce_on(&mut self, text: &str, chime: Vec<i16>, lang: Lang, timer_ring: bool, on: AnnounceOn) {
+    fn announce_on(&mut self, text: &str, chime: Vec<i16>, lang: Lang, on: AnnounceOn) {
         // Deaf while it plays, like an answer.
         self.busy.store(true, Relaxed);
         let mut audio = chime;
@@ -180,7 +180,7 @@ impl Worker {
         }
         push(&mut self.reply, &audio);
         self.busy.store(false, Relaxed);
-        self.emit(AssistantEvent::Announcement { text: text.to_owned(), audio: audio.into(), timer_ring, on });
+        self.emit(AssistantEvent::Announcement { text: text.to_owned(), audio: audio.into(), on });
     }
 
     /// Speaks what Home Assistant sent, where answers play or on a room's speaker. A room without
@@ -203,7 +203,7 @@ impl Worker {
             _ => AnnounceOn::AnswerPlayer,
         };
         info!(text = crate::web::one_line(&announcement.text), ?on, "announcement from Home Assistant");
-        self.announce_on(&announcement.text, Vec::new(), announcement.lang, false, on);
+        self.announce_on(&announcement.text, Vec::new(), announcement.lang, on);
     }
 
     pub(super) fn play(&mut self, pcm: &[i16]) {

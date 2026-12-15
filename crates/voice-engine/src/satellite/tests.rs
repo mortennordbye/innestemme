@@ -12,6 +12,7 @@ use voice_esphome::proto::{feature, VoiceAssistantRequest};
 
 use super::*;
 use crate::assistant::Calls;
+use voice_assistant::timer::Notice;
 
 const BASE: &str = "http://engine.test";
 const ENTITY: &str = "media_player.answers";
@@ -166,7 +167,7 @@ impl Harness {
             server_wake: None,
             dump: None,
         };
-        let mut flags = feature::VOICE_ASSISTANT | feature::API_AUDIO | feature::ANNOUNCE;
+        let mut flags = feature::VOICE_ASSISTANT | feature::API_AUDIO | feature::ANNOUNCE | feature::TIMERS;
         if mode == Mode::Speaker {
             flags |= feature::SPEAKER;
         }
@@ -1392,12 +1393,8 @@ async fn paused_assistant_scores_nothing() {
 
 #[tokio::test(start_paused = true)]
 async fn announcements_play_where_answers_play() {
-    let announcement = |on| AssistantEvent::Announcement {
-        text: "The timer is done.".into(),
-        audio: vec![0; 2400].into(),
-        timer_ring: false,
-        on,
-    };
+    let announcement =
+        |on| AssistantEvent::Announcement { text: "The timer is done.".into(), audio: vec![0; 2400].into(), on };
     for mode in [Mode::Speaker, Mode::UrlWhole, Mode::UrlStreamed] {
         let mut h = Harness::new(mode);
         assert_eq!(h.event(announcement(AnnounceOn::AnswerPlayer)).await, [format!("announce {BASE}/speech/0.wav")]);
@@ -1408,4 +1405,27 @@ async fn announcements_play_where_answers_play() {
     assert_eq!(h.announced(1), [answer_on_player(1)]);
     assert_eq!(h.event(announcement(AnnounceOn::Player("media_player.kitchen".into()))).await, NOTHING);
     assert_eq!(h.announced(1), [format!("media_player.kitchen {BASE}/speech/2.wav 40")]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_finished_timer_is_announced_once_not_rung_by_the_device() {
+    let notice = |kind| Notice {
+        kind,
+        id: "timer-1".into(),
+        name: String::new(),
+        total_seconds: 300,
+        seconds_left: 0,
+        active: false,
+        reminder: false,
+    };
+    let mut h = Harness::new(Mode::Player);
+    assert_eq!(h.event(AssistantEvent::Timer(notice(NoticeKind::Started))).await, ["timer 0 timer-1"]);
+    // The device's own ring (event 3) goes on until its button or its "stop" word ends it.
+    assert_eq!(h.event(AssistantEvent::Timer(notice(NoticeKind::Finished))).await, ["timer 2 timer-1"]);
+    let done = AssistantEvent::Announcement {
+        text: "Your 5 minute timer is done.".into(),
+        audio: vec![0; 2400].into(),
+        on: AnnounceOn::Device,
+    };
+    assert_eq!(h.event(done).await, [format!("announce {BASE}/speech/0.wav")]);
 }
