@@ -293,7 +293,8 @@ still answers. A sentence heard before it was rendered is logged as `speech not 
 **Satellite bridge.** `voice-esphome` speaks the ESPHome native API (plaintext or Noise) the way Home Assistant
 does, so the engine takes the device's microphone in place of Assist. Answers are wavs on the engine's HTTP port
 (`/speech/<id>.wav`), streamed while they are synthesized; with `answer-player` Home Assistant announces them on
-another media player. Timers count down on the Voice PE's LED ring through the ESPHome timer events. Timers,
+another media player. Timers count down on the Voice PE's LED ring through the ESPHome timer events; one that runs out is
+cancelled there, so the device does not ring for 15 minutes, and the engine announces it once. Timers,
 reminders and safety warnings are announced on the device; what Home Assistant sends to `POST /api/announce`
 plays where answers play, or on the room's speaker (a media player in that area that can announce, its own
 before Music Assistant's), as an announcement over its music.

@@ -203,8 +203,7 @@ pub enum AssistantEvent {
     /// A timer started, changed, was cancelled or ran out, for devices that show timers.
     Timer(Notice),
     /// Speech outside a conversation (a timer ran out, a reminder), 24 kHz mono, chime included.
-    /// `timer_ring`: a plain timer, which devices with their own timer display ring for instead.
-    Announcement { text: String, audio: Arc<[i16]>, timer_ring: bool, on: AnnounceOn },
+    Announcement { text: String, audio: Arc<[i16]>, on: AnnounceOn },
     /// What the TV screen shows now (`Screen::show`'s message), or the face again.
     Show(Option<serde_json::Value>),
 }
@@ -518,9 +517,9 @@ impl Worker {
                 }
                 Job::Alert(text) => {
                     info!(text, "safety alert");
-                    self.announce(&text, tts::alarm_chime(), Lang::English, false);
+                    self.announce(&text, tts::alarm_chime(), Lang::English);
                 }
-                Job::Failed(text, lang) => self.announce(&text, Vec::new(), lang, false),
+                Job::Failed(text, lang) => self.announce(&text, Vec::new(), lang),
                 Job::Announce(announcement) => self.announce_from_home(announcement),
                 Job::Act(text, reply) => {
                     let answer = self.typed(&text);
@@ -1623,16 +1622,15 @@ impl Worker {
         }
     }
 
-    /// Rings for timers that ran out and speaks what they were for. One that ended while the
-    /// engine was down is told instead; an alarm rings even then.
+    /// Announces timers that ran out, once, after a chime, and what they were for. The device's
+    /// own ring is never used (see the satellite's timer events).
     fn ring_due_timers(&mut self) {
         for (timer, notices) in self.timers.due(Instant::now()) {
             let text = timer::finished_text(&timer);
             info!(text, alarm = timer.is_alarm(), late = timer.late, "timer done");
             self.notify(notices);
             let chime = if timer.is_reminder() { tts::reminder_chime() } else { tts::alarm_chime() };
-            let ring = timer.is_alarm() || (!timer.is_reminder() && timer.late.is_none());
-            self.announce(&text, chime, timer.lang, ring);
+            self.announce(&text, chime, timer.lang);
         }
     }
 
@@ -1750,9 +1748,8 @@ mod tests {
 
     #[test]
     fn says_the_date() {
-        let at = |date: &str| {
-            date.parse::<jiff::civil::Date>().unwrap().to_zoned_datetime(jiff::tz::TimeZone::UTC).unwrap()
-        };
+        let at =
+            |date: &str| date.parse::<jiff::civil::Date>().unwrap().to_zoned_datetime(jiff::tz::TimeZone::UTC).unwrap();
         assert_eq!(date_today(&at("2026-10-31"), Lang::English), "Today is Saturday the 31st of October.");
         assert_eq!(date_today(&at("2026-11-02"), Lang::English), "Today is Monday the 2nd of November.");
         assert_eq!(date_today(&at("2026-11-12"), Lang::English), "Today is Thursday the 12th of November.");
