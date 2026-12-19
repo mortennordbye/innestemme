@@ -28,7 +28,7 @@ jobs:
 
       # voice-client links ALSA through cpal. Cached: apt-get update alone takes most of a minute.
       - name: Install ALSA headers
-        uses: awalsh128/cache-apt-pkgs-action@e229f87d784465340debff6031d8a0debd72b2ee # v2.0.3
+        uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
         with:
           packages: libasound2-dev pkg-config
           version: 1
@@ -169,7 +169,7 @@ jobs:
           output: ${{ runner.temp }}/trivy.sarif
           severity: HIGH,CRITICAL
           scanners: vuln
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           sarif_file: ${{ runner.temp }}/trivy.sarif
           category: trivy-image
