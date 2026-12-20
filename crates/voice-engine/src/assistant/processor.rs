@@ -131,8 +131,8 @@ impl AssistantProcessor {
         let power = price_area.map(|area| Power::new(&user_agent, &area));
         let news = News::new(&user_agent, &config.news_feeds.0, &config.news_feeds.1);
         let shopping = match config.norwegian_groceries {
-            Some(_) => ShoppingList::default().with_norwegian_names(),
-            None => ShoppingList::default(),
+            true => ShoppingList::default().with_norwegian_names(),
+            false => ShoppingList::default(),
         };
         let timers = config.timers_file.clone().map_or_else(Timers::default, Timers::kept_in);
         let memory = config.memory_file.clone().map_or_else(Memory::default, Memory::kept_in);

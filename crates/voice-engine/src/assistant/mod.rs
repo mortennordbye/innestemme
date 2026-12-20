@@ -13,6 +13,7 @@ mod conversation;
 mod dialogs;
 mod follow_up;
 mod handle;
+mod hear_again;
 mod home;
 mod hush;
 mod leads;
@@ -178,8 +179,13 @@ pub struct AssistantConfig {
     pub open_source_music: String,
     /// The Hue lights following the music, when a bridge is configured.
     pub party: Party,
-    /// Shopping list items written under their Norwegian names, and Whisper for items said alone.
-    pub norwegian_groceries: Option<voice_assistant::norwegian::Norwegian>,
+    /// Shopping list items written under their Norwegian names, and items said alone heard by
+    /// `whisper` in Norwegian.
+    pub norwegian_groceries: bool,
+    /// Unclear requests said to the assistant heard again by `whisper` in English (`hear_again.rs`).
+    pub hear_again: bool,
+    /// Whisper small, loaded when either of the two above is on.
+    pub whisper: Option<Box<dyn voice_assistant::norwegian::HearIn>>,
     /// What was asked and answered lately, for the web page.
     pub activity: Arc<Activity>,
 }
@@ -744,6 +750,19 @@ impl Worker {
             info!(text = heard.text, "own answer heard");
             return;
         }
+        // Before the guesses by shape below: "Place a music." was "Play some music", not a pause.
+        // A wake counts once its name check said yes: Whisper makes up sentences from the TV.
+        let said_to_us = addressed || self.conversation.wake_named() == Some(true) || self.talk_reply(&request);
+        let again = self.hear_again(request, audio, heard.lang, said_to_us);
+        // Its own answer, garbled by one listener ("You might, sir." for "Good night, sir."), is
+        // still its own answer: acted on, it would be the bedtime routine.
+        let echo_again =
+            again.used && if self.in_talk() { self.tail_echo(&again.request) } else { self.echo(&again.request) };
+        if !addressed && echo_again {
+            info!(text = again.request, "own answer heard again");
+            return;
+        }
+        let (request, heard_unclear) = (again.request, again.unclear);
         // A bare "stop" right after an answer comes before any pause for a wake word: ask whether
         // music plays, as only then does it mean the music.
         let playing = self.conversation.hushed.is_some() || (bare_stop(&request) && self.music_playing());
@@ -829,13 +848,14 @@ impl Worker {
         self.busy.store(true, Relaxed);
         self.request_addressed = addressed || (self.conversation.wake.is_some() && !unnamed);
         self.request_unclear = unknown
-            && self.config.talk.is_some()
-            && (addressed || named_wake)
-            && !self.in_talk()
-            // A chat said to with the name after its window closed goes on ("Jarvis, the second
-            // album sounds good." after jazz).
-            && !self.talking_with_model()
-            && !voice_assistant::talk::said_to_someone(&request);
+            && (heard_unclear
+                || (self.config.talk.is_some()
+                    && (addressed || named_wake)
+                    && !self.in_talk()
+                    // A chat said to with the name after its window closed goes on ("Jarvis, the
+                    // second album sounds good." after jazz).
+                    && !self.talking_with_model()
+                    && !voice_assistant::talk::said_to_someone(&request)));
         self.request_audio = audio.to_vec();
         self.answer(&request, heard.lang, start);
         self.request_audio.clear();
@@ -922,7 +942,11 @@ impl Worker {
         // Small talk is a conversation too: "Can you tell me a poem?" after "How are you feeling?"
         // was dropped as the room (22 Nov).
         let chatting = self.config.talk.is_some() && matches!(intent::parse(text), Intent::SmallTalk(_));
-        self.conversation.last_talk = chatting.then(Instant::now);
+        // A reply in a chat the two listeners heard differently keeps the chat: the model's own sorry
+        // does too.
+        if !(self.request_unclear && self.in_talk()) {
+            self.conversation.last_talk = chatting.then(Instant::now);
+        }
         self.ask_retry(text, Some(&answer));
         let failed = ["Sorry", "Beklager"].iter().any(|s| answer.starts_with(s));
         if !failed && intent::split_commands(text).is_none() && intent::parse(text).meta().heard_by_itself {

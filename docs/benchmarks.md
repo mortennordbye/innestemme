@@ -480,3 +480,31 @@ rule waits for a week of requests, with Smart Turn v3.2 and turn-1-mini.
 One of the 10 drafts at a real end is misheard as another request than its utterance and is acted on at
 once (already so on `main`): `act_on_draft` does not apply the music-by-its-shape fixes that the utterance
 gets.
+
+## Hearing a request again, 2026-12-20
+
+The 73 requests the Voice PE recorded from 13 to 20 Dec (`target/testset/utterances`, 24 kHz, as the engine cut
+them), each transcribed again with `stt_eval` on an M4 Pro at 4 threads. `PARAKEET=<model>` and `HEAR_AGAIN=1`
+(the groceries' Whisper small, int8, told the language is English) pick the model. There is no reference text: the
+table counts the 9 requests whose words are known from the other listeners and the room (good night 3 times, I'm
+leaving, stop twice, play some music, the weather outside, what about inside).
+
+| Listener | Right of the 9 | Median | Slowest |
+|---|---|---|---|
+| Parakeet TDT 0.6B v2 int8 (live in the cluster) | 2 | 224 ms | 642 ms |
+| Parakeet TDT 110M int8 | 2 | 55 ms | 167 ms |
+| Whisper base (candle, full window) | 3 | 545 ms | 1918 ms |
+| Whisper small (candle, short window) | 7 | 645 ms | - |
+| Whisper small (candle, full window) | 7 | 1793 ms | 6000 ms |
+| Whisper small int8, sherpa-onnx (`hear-again`) | 6 | 413 ms | 1702 ms |
+| Whisper large-v3-turbo (candle) | 7 | - | - |
+
+Strict: "That's a- Good night." or "Where about inside?" counts as wrong. The sherpa-onnx Whisper misses "Where
+about inside?", "That's a good night" and one "Stop!" it hears as "*Spanish*"; it gets every good night said
+alone, I'm leaving, play some music, the weather outside and the other stop.
+
+The live text matches the 0.6B's word for word. Whisper writes the TV's speech as other sentences ("I'm going to
+go.", "I'm sorry."), so it is not a better listener for everything: only a second opinion on short words said to
+the assistant. The sherpa-onnx export marks sounds without words ("(whooshing)", "[INAUDIBLE]", "*Spanish*"),
+which the candle build writes as made-up sentences. None of its texts for the TV clips parses to a request that
+Parakeet's did not.

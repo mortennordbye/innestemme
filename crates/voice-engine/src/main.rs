@@ -253,9 +253,14 @@ struct Args {
     /// Norwegian grocery, and an item said by itself after "add" is heard again by Whisper in Norwegian.
     #[arg(long, env = "VOICE_NORWEGIAN_GROCERIES", default_value_t = false, action = clap::ArgAction::Set)]
     norwegian_groceries: bool,
-    /// The Whisper model for those items (sherpa-onnx export, int8).
+    /// The Whisper model for those items and for `hear-again` (sherpa-onnx export, int8).
     #[arg(long, env = "VOICE_NORWEGIAN_GROCERIES_MODEL", default_value = voice_assistant::norwegian::DEFAULT_REPO)]
     norwegian_groceries_model: String,
+    /// A short request said to the assistant that the rules do not know is heard again by that
+    /// Whisper in English: its words are acted on when they are a known request, and "Sorry, I
+    /// didn't get that." answers words the two listeners hear differently, instead of the chat model.
+    #[arg(long, env = "VOICE_HEAR_AGAIN", default_value_t = false, action = clap::ArgAction::Set)]
+    hear_again: bool,
     /// The Hue bridge's address, for party mode (the lights following the music).
     #[arg(long, env = "VOICE_HUE_BRIDGE")]
     hue_bridge: Option<String>,
@@ -796,11 +801,19 @@ fn assistant_config(
             }),
             _ => None,
         }),
-        norwegian_groceries: match args.norwegian_groceries {
+        norwegian_groceries: args.norwegian_groceries,
+        hear_again: args.hear_again,
+        whisper: match args.norwegian_groceries || args.hear_again {
             true => {
                 let files = voice_assistant::norwegian::NorwegianFiles::fetch(&args.norwegian_groceries_model)?;
-                info!(model = %files.encoder().display(), "loading whisper for norwegian groceries");
-                Some(voice_assistant::norwegian::Norwegian::load(&files, threads)?)
+                info!(
+                    model = %files.encoder().display(),
+                    groceries = args.norwegian_groceries,
+                    hear_again = args.hear_again,
+                    "loading whisper small"
+                );
+                let whisper = voice_assistant::norwegian::Norwegian::load(&files, threads)?;
+                Some(Box::new(whisper) as Box<dyn voice_assistant::norwegian::HearIn>)
             }
             false => None,
         },
@@ -919,6 +932,7 @@ fn web(
         "wake_threshold": args.wake_threshold,
         "wake_check_from": args.wake_check_from,
         "norwegian_groceries": args.norwegian_groceries,
+        "hear_again": args.hear_again,
         "answer_player": args.answer_player,
         "threads": threads,
         "speech_cache": args.speech_cache.as_ref().map(|dir| dir.display().to_string()),
