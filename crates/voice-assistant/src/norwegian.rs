@@ -1,7 +1,8 @@
 //! Norwegian words in an English assistant: OpenAI Whisper (int8, through sherpa-onnx) told the
 //! language is Norwegian, for what the English listener cannot spell, such as shopping list items
-//! said by their Norwegian names ("brunost", "rømme"). Called only for those, so its cost is paid
-//! only then.
+//! said by their Norwegian names ("brunost", "rømme"). The same model told the language is English
+//! hears an unclear request again (`hear-again`). Called only for those, so its cost is paid only
+//! then.
 
 use std::path::PathBuf;
 
@@ -43,6 +44,18 @@ pub struct Norwegian {
     recognizer: OfflineRecognizer,
 }
 
+/// Speech heard in a language given per call: Whisper here, a fake in the engine's tests.
+pub trait HearIn: Send {
+    /// The text of 24 kHz speech in `language` ("en", "no"); empty without words.
+    fn hear_in(&self, pcm: &[i16], language: &str) -> String;
+}
+
+impl HearIn for Norwegian {
+    fn hear_in(&self, pcm: &[i16], language: &str) -> String {
+        self.transcribe_in(pcm, language)
+    }
+}
+
 impl Norwegian {
     pub fn load(files: &NorwegianFiles, threads: usize) -> Result<Self> {
         let path = |p: &PathBuf| Some(p.to_string_lossy().into_owned());
@@ -62,7 +75,14 @@ impl Norwegian {
 
     /// The Norwegian text of 24 kHz speech; empty without words.
     pub fn transcribe(&self, pcm: &[i16]) -> String {
+        self.transcribe_in(pcm, "no")
+    }
+
+    /// The text of 24 kHz speech in `language` ("en", "no"); empty without words. One loaded model
+    /// serves both: the language is an option of each stream.
+    pub fn transcribe_in(&self, pcm: &[i16], language: &str) -> String {
         let stream = self.recognizer.create_stream();
+        stream.set_option("language", language);
         stream.accept_waveform(16_000, &resample_24k_to_16k(pcm));
         self.recognizer.decode(&stream);
         stream.get_result().map(|r| r.text.trim().to_owned()).unwrap_or_default()

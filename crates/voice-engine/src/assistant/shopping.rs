@@ -76,10 +76,10 @@ impl Worker {
     /// The items in a reply while the list is open. Said alone, a Norwegian item is better heard by
     /// Whisper told the language, when it is set up; otherwise the listener's words.
     pub(super) fn items_heard(&mut self, text: &str) -> Vec<String> {
-        let norwegian = self.config.norwegian_groceries.as_ref().filter(|_| !self.request_audio.is_empty());
-        if let Some(norwegian) = norwegian {
+        let norwegian = self.config.whisper.as_ref().filter(|_| self.config.norwegian_groceries);
+        if let Some(norwegian) = norwegian.filter(|_| !self.request_audio.is_empty()) {
             let start = Instant::now();
-            let heard = norwegian.transcribe(&self.request_audio);
+            let heard = norwegian.hear_in(&self.request_audio, "no");
             info!(heard, english = text, took = ?start.elapsed(), "items heard in norwegian");
             let items = voice_assistant::shopping::items_of(&heard);
             if !items.is_empty() {

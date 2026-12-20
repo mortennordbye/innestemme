@@ -217,7 +217,9 @@ impl Worker {
             lockdown_volume: 50,
             open_source_music: String::new(),
             party: Party::new(None),
-            norwegian_groceries: None,
+            norwegian_groceries: false,
+            hear_again: false,
+            whisper: None,
             activity: Arc::default(),
         };
         let (events, received) = broadcast::channel(256);
@@ -2089,4 +2091,111 @@ fn a_timer_is_announced_where_answers_play_and_not_heard_back_as_a_request() {
     // The device hears the other speaker: without the name in a follow-up window, its own words.
     dialog.worker.conversation.follow_up_until = Some(Instant::now() + Duration::from_secs(5));
     assert_eq!(dialog.say("Your 5 minute timer is done."), None);
+}
+
+/// Whisper for hearing again: it always hears `0`, and counts how often it was asked.
+struct HearsAgain(String, Arc<std::sync::atomic::AtomicUsize>);
+
+impl voice_assistant::norwegian::HearIn for HearsAgain {
+    fn hear_in(&self, _: &[i16], _: &str) -> String {
+        self.1.fetch_add(1, Relaxed);
+        self.0.clone()
+    }
+}
+
+impl Dialog {
+    /// Hearing again on, with Whisper hearing `text` in anything; how often it was asked.
+    fn hearing_again(&mut self, text: &str) -> Arc<std::sync::atomic::AtomicUsize> {
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        self.worker.config.hear_again = true;
+        self.worker.config.whisper = Some(Box::new(HearsAgain(text.into(), asked.clone())));
+        asked
+    }
+
+    /// `text` heard with its audio, which hearing again needs; the request as the worker took it,
+    /// and the answer spoken.
+    fn say_aloud(&mut self, text: &str) -> (Option<String>, Option<String>) {
+        let heard = [Transcript { lang: Lang::English, text: text.to_owned(), score: 0.0 }];
+        let now = Instant::now();
+        self.worker.heard(&heard, &[0; 2400], now, now, false);
+        let (mut request, mut answers) = (None, Vec::new());
+        while let Ok(event) = self.events.try_recv() {
+            match event {
+                AssistantEvent::Heard { text, .. } => request = Some(text),
+                AssistantEvent::Answer { text } => answers.push(text),
+                _ => {}
+            }
+        }
+        (request, (!answers.is_empty()).then(|| answers.join(" ")))
+    }
+}
+
+/// 13-20 Dec 2026: across the room the listener heard "Good night" as "You might." and "I'm leaving"
+/// as "I'm a leave with you.", and the chat model answered those words.
+#[test]
+fn a_request_heard_wrong_is_heard_again_and_acted_on() {
+    let ha = FakeHa::new();
+    let mut dialog = Dialog::new(Some(&ha));
+    let asked = dialog.hearing_again("Good night.");
+    assert_eq!(dialog.say_aloud("Jarvis, you might.").0.as_deref(), Some("Good night."));
+    assert_eq!(asked.load(Relaxed), 1);
+    let mut dialog = Dialog::new(Some(&ha));
+    dialog.hearing_again("I'm leaving.");
+    dialog.worker.conversation.wake = Some(Wake { at: Instant::now(), named: Some(true) });
+    assert_eq!(dialog.say_aloud("I'm a leave with you.").0.as_deref(), Some("I'm leaving."));
+    // A scrap after the wake word is no request, unless it is one heard again: "Stop!" came out "Um".
+    let mut dialog = Dialog::new(Some(&ha));
+    dialog.hearing_again("Stop!");
+    dialog.worker.conversation.wake = Some(Wake { at: Instant::now(), named: Some(true) });
+    assert_eq!(dialog.say_aloud("Um").0.as_deref(), Some("Stop!"));
+}
+
+#[test]
+fn words_two_listeners_hear_differently_are_not_caught() {
+    for (whisper, heard) in [("Horses!", "Jarvis, push and bats."), ("(dog barking)", "Jarvis, take my phone.")] {
+        let mut dialog = Dialog::new(None);
+        dialog.hearing_again(whisper);
+        assert_eq!(dialog.say_aloud(heard).1.as_deref(), Some("Sorry, I didn't get that."), "{heard}");
+    }
+    // The same words heard by both: as before.
+    let mut before = Dialog::new(None);
+    let mut dialog = Dialog::new(None);
+    dialog.hearing_again("Have you missed me?");
+    let answer = dialog.say_aloud("Jarvis, have you missed me?").1;
+    assert_ne!(answer.as_deref(), Some("Sorry, I didn't get that."));
+    assert_eq!(answer, before.say_aloud("Jarvis, have you missed me?").1);
+}
+
+#[test]
+fn only_unclear_short_words_said_to_the_assistant_are_heard_again() {
+    let ha = FakeHa::new();
+    let mut dialog = Dialog::new(Some(&ha));
+    let asked = dialog.hearing_again("Good night.");
+    // Known, the room's words without the name, a long sentence, and an answer a question waits for.
+    dialog.say_aloud("Jarvis, what time is it");
+    dialog.say_aloud("you might");
+    dialog.say_aloud("Jarvis, the camp wins this challenge but immediately Bobby starts arguing");
+    assert_eq!(dialog.say_aloud("Jarvis, turn on the lights").1.as_deref(), Some("Which room?"));
+    dialog.say_aloud("Jarvis, the den");
+    assert_eq!(asked.load(Relaxed), 0);
+    // Off: never asked.
+    let mut dialog = Dialog::new(Some(&ha));
+    let asked = dialog.hearing_again("Good night.");
+    dialog.worker.config.hear_again = false;
+    assert_eq!(dialog.say_aloud("Jarvis, you might.").0.as_deref(), Some("you might."));
+    assert_eq!(asked.load(Relaxed), 0);
+}
+
+#[test]
+fn a_weather_place_heard_wrong_is_heard_again() {
+    // The request as taken, not answered: the test has no weather to fetch.
+    let request = |whisper: &str| {
+        let mut dialog = Dialog::new(None);
+        dialog.hearing_again(whisper);
+        dialog.worker.hear_again("what is the weather at sign?".into(), &[0; 2400], true).request
+    };
+    assert_eq!(request("What is the weather outside?"), "What is the weather outside?");
+    // A place heard as another request, or not heard at all, keeps the place.
+    assert_eq!(request("Turn on the lights."), "what is the weather at sign?");
+    assert_eq!(request("[INAUDIBLE]"), "what is the weather at sign?");
 }

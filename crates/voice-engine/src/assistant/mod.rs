@@ -13,6 +13,7 @@ mod conversation;
 mod dialogs;
 mod follow_up;
 mod handle;
+mod hear_again;
 mod home;
 mod hush;
 mod leads;
@@ -178,8 +179,13 @@ pub struct AssistantConfig {
     pub open_source_music: String,
     /// The Hue lights following the music, when a bridge is configured.
     pub party: Party,
-    /// Shopping list items written under their Norwegian names, and Whisper for items said alone.
-    pub norwegian_groceries: Option<voice_assistant::norwegian::Norwegian>,
+    /// Shopping list items written under their Norwegian names, and items said alone heard by
+    /// `whisper` in Norwegian.
+    pub norwegian_groceries: bool,
+    /// Unclear requests said to the assistant heard again by `whisper` in English (`hear_again.rs`).
+    pub hear_again: bool,
+    /// Whisper small, loaded when either of the two above is on.
+    pub whisper: Option<Box<dyn voice_assistant::norwegian::HearIn>>,
     /// What was asked and answered lately, for the web page.
     pub activity: Arc<Activity>,
 }
@@ -744,6 +750,12 @@ impl Worker {
             info!(text = heard.text, "own answer heard");
             return;
         }
+        // Before the guesses by shape below: "Place a music." was "Play some music", not a pause.
+        let said_to_us = addressed
+            || (self.conversation.wake.is_some() && !self.conversation.unnamed())
+            || self.talk_reply(&request);
+        let again = self.hear_again(request, audio, said_to_us);
+        let (request, heard_unclear) = (again.request, again.unclear);
         // A bare "stop" right after an answer comes before any pause for a wake word: ask whether
         // music plays, as only then does it mean the music.
         let playing = self.conversation.hushed.is_some() || (bare_stop(&request) && self.music_playing());
@@ -829,13 +841,14 @@ impl Worker {
         self.busy.store(true, Relaxed);
         self.request_addressed = addressed || (self.conversation.wake.is_some() && !unnamed);
         self.request_unclear = unknown
-            && self.config.talk.is_some()
-            && (addressed || named_wake)
-            && !self.in_talk()
-            // A chat said to with the name after its window closed goes on ("Jarvis, the second
-            // album sounds good." after jazz).
-            && !self.talking_with_model()
-            && !voice_assistant::talk::said_to_someone(&request);
+            && (heard_unclear
+                || (self.config.talk.is_some()
+                    && (addressed || named_wake)
+                    && !self.in_talk()
+                    // A chat said to with the name after its window closed goes on ("Jarvis, the
+                    // second album sounds good." after jazz).
+                    && !self.talking_with_model()
+                    && !voice_assistant::talk::said_to_someone(&request)));
         self.request_audio = audio.to_vec();
         self.answer(&request, heard.lang, start);
         self.request_audio.clear();

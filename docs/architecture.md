@@ -46,6 +46,16 @@ keeps most of the cores; on the cluster's 6, 2 stay free for the request's draft
 (`wake-model`, on a satellite's continuous stream) or the name at the start of the transcript ("Homie, what's the
 weather?"), with known misspellings (`dialog.rs`).
 
+**Hearing again.** With `hear-again`, a request said to the assistant (its name in the words, a wake word with the
+name, or a reply in a chat) of at most 8 words that the rules do not know, or a weather request with a place, is
+heard again by Whisper small in English: the int8 sherpa-onnx model `norwegian-groceries` loads, told the language
+per call (`assistant/hear_again.rs`). Its words win when they are a known request ("You might." was "Good night.",
+"Place a music." was "Play some music."). When they are not, and the two texts differ (letters less than half
+alike) or Whisper writes only its marks for sounds ("(whooshing)", "[INAUDIBLE]"), the answer is "Sorry, I didn't
+get that." instead of the chat model. The same words from both go to the chat model as before. A learned
+correction and a question that waits for a free answer ("Which room?") come first. The log line `heard again` has
+both texts, whether Whisper's was used, and the time it took.
+
 **Turns.** After an answer the assistant listens a few seconds more without the wake word (6 s on a satellite,
 8 s on the Mac), for recognised requests only, so room chatter is ignored. A reply that started in the window counts
 even when it ends after it, and the satellite keeps its window open while it is said (at most 15 s more). Not after party mode starts or stops: talk
