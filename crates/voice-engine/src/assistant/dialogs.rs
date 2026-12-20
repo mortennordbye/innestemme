@@ -2073,3 +2073,20 @@ fn a_cut_history_is_read_again_after_the_answer() {
     assert_eq!(messages.len(), 1 + 8 + 2 * 4);
     assert_eq!(messages.last().unwrap()["content"], "Indeed.");
 }
+
+/// 19 Dec 2026: the Voice PE stopped its own announcement of a finished timer after 0 bytes.
+#[test]
+fn a_timer_is_announced_where_answers_play_and_not_heard_back_as_a_request() {
+    let mut dialog = Dialog::new(None);
+    dialog.worker.announce("Your 5 minute timer is done.", Vec::new(), Lang::English);
+    let mut on = None;
+    while let Ok(event) = dialog.events.try_recv() {
+        if let AssistantEvent::Announcement { on: played_on, .. } = event {
+            on = Some(played_on);
+        }
+    }
+    assert_eq!(on, Some(AnnounceOn::AnswerPlayer));
+    // The device hears the other speaker: without the name in a follow-up window, its own words.
+    dialog.worker.conversation.follow_up_until = Some(Instant::now() + Duration::from_secs(5));
+    assert_eq!(dialog.say("Your 5 minute timer is done."), None);
+}

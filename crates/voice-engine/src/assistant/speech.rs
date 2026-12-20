@@ -159,8 +159,8 @@ impl Worker {
     }
 
     /// Speaks outside a conversation (a timer ran out, a reminder, a warning), after a chime, where
-    /// answers play. The Voice PE's own announcement of "Your 5 minute timer is done." stopped
-    /// after 0 bytes on 19 Dec, where the answer player plays every answer.
+    /// answers play. On 19 Dec the Voice PE stopped its own announcement of "Your 5 minute timer
+    /// is done." after 0 bytes; the answer player plays every answer without trouble.
     pub(super) fn announce(&mut self, text: &str, chime: Vec<i16>, lang: Lang) {
         self.announce_on(text, chime, lang, AnnounceOn::AnswerPlayer, false);
     }
@@ -170,6 +170,10 @@ impl Worker {
     fn announce_on(&mut self, text: &str, chime: Vec<i16>, lang: Lang, on: AnnounceOn, live: bool) {
         // Deaf while it plays, like an answer.
         self.busy.store(true, Relaxed);
+        // The device's echo cancelling does not take out another speaker: heard back in a
+        // follow-up window, "Your 5 minute timer is done." would be a request.
+        self.said.retain(|(at, _)| at.elapsed() < ECHO_WINDOW);
+        self.said.push_back((Instant::now(), text.to_owned()));
         let mut audio = chime;
         let mut sink = |pcm: &[i16]| audio.extend_from_slice(pcm);
         let spoken = match live {
