@@ -41,9 +41,12 @@ impl Worker {
             }
             _ => return Preview::NotRun("Answering this switches or plays something, so the page does not run it."),
         };
+        // The last answer is said as it was, styled already.
         let answer = match &mut self.persona {
-            Some(persona) => persona.style(&answer, jiff::ZonedDateTime::now().hour() as u8),
-            None => answer,
+            Some(persona) if intent::parse(&request) != Intent::SayAgain => {
+                persona.style(&answer, jiff::ZonedDateTime::now().hour() as u8)
+            }
+            _ => answer,
         };
         let mut audio = Vec::new();
         for sentence in answer.split_inclusive(['.', '?', '!']).map(str::trim).filter(|s| !s.is_empty()) {

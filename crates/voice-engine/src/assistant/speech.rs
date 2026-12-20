@@ -11,6 +11,10 @@ use voice_proto::SAMPLE_RATE;
 use crate::activity;
 
 use super::follow_up::ECHO_WINDOW;
+use crate::activity::Outcome;
+
+/// "What?" is about an answer said lately, not one from hours ago.
+const SAY_AGAIN_WINDOW: Duration = Duration::from_secs(5 * 60);
 use super::{AnnounceOn, Announcement, AssistantEvent, TurnEnd, Worker};
 
 /// From queuing an answer to the speaker having played it: its length and this for the player to
@@ -66,10 +70,39 @@ impl Worker {
             Some(persona) if lang == Lang::English => persona.style(&answer, jiff::ZonedDateTime::now().hour() as u8),
             _ => answer,
         };
+        self.said_again = false;
+        self.last_answer = Some((Instant::now(), answer.clone()));
         self.emit(AssistantEvent::Answer { text: answer.clone() });
         let mut spoken = Spoken::default();
         self.speak(&answer, lang, &mut spoken);
         self.finish(spoken, start);
+    }
+
+    /// "What?": the last answer again, as it was spoken. Not a request of its own: the topic a
+    /// follow-on goes on from, a chat, and a question asked back all stay as they were, and it is
+    /// no failure to learn from.
+    pub(super) fn say_again(&mut self, text: &str, lang: Lang, start: Instant) {
+        let answer = self.last_said(lang);
+        // Said by the chat model, a look-up or a note: none of it goes into the speech cache now.
+        let sentences = answer.split_inclusive(['.', '?', '!']).map(str::trim).filter(|s| !s.is_empty());
+        self.live.extend(sentences.map(str::to_owned));
+        self.emit(AssistantEvent::Heard { text: text.to_owned(), words: true });
+        let turn = self.turn_for(text, Some(answer.clone()), Outcome::Answered, start);
+        info!(request = text, answer, ?lang, skill = turn.skill, after = ?start.elapsed(), "saying again");
+        self.turn = Some(turn);
+        self.emit(AssistantEvent::Answer { text: answer.clone() });
+        let mut spoken = Spoken::default();
+        self.speak(&answer, lang, &mut spoken);
+        self.finish(spoken, start);
+    }
+
+    /// The last answer, if it is recent enough to be the one asked about.
+    pub(super) fn last_said(&self, lang: Lang) -> String {
+        match &self.last_answer {
+            Some((at, answer)) if at.elapsed() < SAY_AGAIN_WINDOW => answer.clone(),
+            _ if lang == Lang::Norwegian => "Jeg har ikke sagt noe nylig.".into(),
+            _ => "I haven't said anything lately.".into(),
+        }
     }
 
     /// Audio goes to the speaker as it is synthesized, a sentence at a time.
