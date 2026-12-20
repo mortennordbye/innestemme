@@ -367,11 +367,14 @@ impl WakeListener {
                     info!(score = format!("{:.2}", check.score), stop, "wake word confirmed by its name");
                     return Ok(Some(Woken { wake: check.wake, since: Some(check.since), stop }));
                 }
-                Ok(_) => {
+                Ok(heard) => {
                     // Taken outside the log call: its fields are not evaluated when INFO is off.
                     let check = self.checking.take().expect("checked above");
                     info!(score = format!("{:.2}", check.score), "no name in the wake word");
-                    self.unnamed = Some(check.wake);
+                    // Not one that could not be transcribed.
+                    if heard.is_some() {
+                        self.unnamed = Some(check.wake);
+                    }
                 }
                 Err(tokio::sync::oneshot::error::TryRecvError::Empty) if check.started.elapsed() < CHECK_TIMEOUT => {}
                 Err(_) => {

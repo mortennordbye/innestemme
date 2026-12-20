@@ -213,6 +213,13 @@ impl WakeWord {
         !self.name_positions(&words).is_empty()
     }
 
+    /// As `in_wake_word`, for a listener that writes names as they are (Whisper): neither the
+    /// everyday words Parakeet writes for the name nor names half like it after a call, which to
+    /// Whisper are those names ("Hey, Jerry!", "Hi, James." on TV); only words close to it.
+    pub fn in_wake_word_as_written(&self, text: &str) -> bool {
+        text.split_whitespace().map(normalize).any(|word| self.matches(&word) || self.near_name(&word, false))
+    }
+
     /// For a whole transcribed utterance: `Some(request)` when it starts with the name, possibly
     /// after a greeting ("hey", "hei", ...). The request is empty when only the name was said.
     pub fn strip(&self, text: &str) -> Option<String> {
@@ -413,6 +420,12 @@ mod tests {
         // Elsewhere they are the words they are.
         assert_eq!(wake.strip("Hey German, how are you?"), None);
         assert!(!WakeWord::new("Homie").in_wake_word("Hey German."));
+        // Whisper writes names as they are.
+        assert!(!wake.in_wake_word_as_written("Hey, Jerry!"));
+        assert!(!wake.in_wake_word_as_written("Hi, James."));
+        assert!(wake.in_wake_word_as_written("Hey, Jarvis."));
+        assert!(wake.in_wake_word_as_written("Okay. Jardis."));
+        assert!(!wake.in_wake_word_as_written("Hey Chris."));
         // Names without recordings to set the bounds by take no near words.
         for (name, heard) in
             [("Homie", "Welcome home."), ("Homie", "Hey Howie."), ("Freya", "Hei fra stua."), ("Freya", "God fredag.")]

@@ -197,8 +197,9 @@ struct Args {
     #[arg(long, env = "VOICE_WAKE_CHECK_THREADS", default_value_t = 4)]
     wake_check_threads: usize,
     /// A wake word whose name check heard no name is heard again by a small Whisper in English: the
-    /// two name different wake words ("Page orders." is "Hey, Jarvis." to it). About 0.05 s a check
-    /// on an M4 Pro, only for wake words without the name.
+    /// two name different wake words ("Page orders." is "Hey, Jarvis." to it). Only for wake words
+    /// without the name: about 0.05 s a check on an M4 Pro, about 0.4 s on the cluster's CPU, where
+    /// it runs on the worker's thread (startup logs the time of one).
     #[arg(long, env = "VOICE_WAKE_CHECK_AGAIN", default_value_t = false, action = clap::ArgAction::Set)]
     wake_check_again: bool,
     /// The Whisper for that second check (sherpa-onnx export, int8).
@@ -675,9 +676,10 @@ fn wake_check_again(args: &Args, threads: usize) -> Result<Box<dyn voice_assista
     let threads = args.wake_check_threads.clamp(1, threads);
     info!(model = %files.encoder().display(), threads, "loading whisper for the wake word check");
     let whisper = Norwegian::load(&files, threads)?;
-    whisper.hear_in(&[0; 41_000], "en");
+    // A near miss's 2 s preroll at 24 kHz. Silence: a lower bound, as Whisper pads its input.
+    whisper.hear_in(&[0; 48_000], "en");
     let start = Instant::now();
-    whisper.hear_in(&[0; 41_000], "en");
+    whisper.hear_in(&[0; 48_000], "en");
     info!(took = ?start.elapsed(), "wake word check again warmed up");
     Ok(Box::new(whisper))
 }
