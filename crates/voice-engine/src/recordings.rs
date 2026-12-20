@@ -2,8 +2,9 @@
 //! than `dump-keep-days` before the newest one are deleted. Counting from the newest recording, not
 //! from today, keeps the last days of real use through a week with nobody talking to it, so a
 //! replay always has a day to run. The age comes from the millisecond stamp in the file name
-//! (`run-<ms>.wav`, `utterance-<ms>.wav`, `answer-<ms>.wav`), not the file time, which a copy or an NFS volume can
-//! change. Files with other names are never touched.
+//! (`run-<ms>.wav`, `utterance-<ms>.wav`, `answer-<ms>.wav`, `wake-<ms>.wav`), not the file time, which a copy or an
+//! NFS volume can change. Files with other names are never touched. Near misses of the wake word (`wake-`) come all
+//! day from the TV, so they do not count as use: the newest is that of the other recordings.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -21,7 +22,8 @@ pub fn prune(dir: &Path, keep: Duration) -> std::io::Result<usize> {
             recordings.push((ms, path));
         }
     }
-    let Some(newest) = recordings.iter().map(|(ms, _)| *ms).max() else { return Ok(0) };
+    let used = recordings.iter().filter(|(_, path)| !is_near_miss(path)).map(|(ms, _)| *ms).max();
+    let Some(newest) = used.or_else(|| recordings.iter().map(|(ms, _)| *ms).max()) else { return Ok(0) };
     let cutoff = newest.saturating_sub(keep.as_millis());
     let mut removed = 0;
     for (_, path) in recordings.iter().filter(|(ms, _)| *ms < cutoff) {
@@ -33,10 +35,14 @@ pub fn prune(dir: &Path, keep: Duration) -> std::io::Result<usize> {
     Ok(removed)
 }
 
+fn is_near_miss(path: &Path) -> bool {
+    path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("wake-"))
+}
+
 /// The millisecond stamp of a recording's file name.
 fn stamp(path: &Path) -> Option<u128> {
     let name = path.file_name()?.to_str()?.strip_suffix(".wav")?;
-    let ms = ["run-", "utterance-", "answer-"].iter().find_map(|prefix| name.strip_prefix(prefix))?;
+    let ms = ["run-", "utterance-", "answer-", "wake-"].iter().find_map(|prefix| name.strip_prefix(prefix))?;
     ms.parse().ok()
 }
 
@@ -98,6 +104,23 @@ mod tests {
         let dir = folder("cut", &names);
         assert_eq!(prune(&dir, WEEK).unwrap(), 2);
         names.drain(..2);
+        names.sort();
+        assert_eq!(left(&dir), names);
+    }
+
+    /// The TV's near misses go on through a week nobody talks to it: they are no use to count from.
+    #[test]
+    fn near_misses_do_not_count_as_use() {
+        let used = 100 * DAY;
+        let mut names = vec![
+            format!("wake-{}.wav", used - 8 * DAY),
+            format!("run-{}.wav", used - 6 * DAY),
+            format!("utterance-{used}.wav"),
+            format!("wake-{}.wav", used + 30 * DAY),
+        ];
+        let dir = folder("near", &names);
+        assert_eq!(prune(&dir, WEEK).unwrap(), 1);
+        names.remove(0);
         names.sort();
         assert_eq!(left(&dir), names);
     }

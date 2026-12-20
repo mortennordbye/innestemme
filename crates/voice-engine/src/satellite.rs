@@ -320,6 +320,9 @@ struct WakeListener {
     /// When a near miss over an answer last went to the name check: the answer's echo makes many,
     /// and each check takes the CPU the answer's speech needs.
     checked_over_answer: Option<Instant>,
+    /// The audio of the last near miss its name check heard no name in, for the session to keep
+    /// with the recordings: the only record of what the TV sounds like to the name check.
+    unnamed: Option<Vec<i16>>,
 }
 
 impl WakeListener {
@@ -333,6 +336,7 @@ impl WakeListener {
             checking: None,
             preroll: VecDeque::new(),
             checked_over_answer: None,
+            unnamed: None,
         }
     }
 
@@ -363,10 +367,14 @@ impl WakeListener {
                     info!(score = format!("{:.2}", check.score), stop, "wake word confirmed by its name");
                     return Ok(Some(Woken { wake: check.wake, since: Some(check.since), stop }));
                 }
-                Ok(_) => {
+                Ok(heard) => {
                     // Taken outside the log call: its fields are not evaluated when INFO is off.
-                    let score = self.checking.take().map_or(0.0, |c| c.score);
-                    info!(score = format!("{score:.2}"), "no name in the wake word");
+                    let check = self.checking.take().expect("checked above");
+                    info!(score = format!("{:.2}", check.score), "no name in the wake word");
+                    // Not one that could not be transcribed.
+                    if heard.is_some() {
+                        self.unnamed = Some(check.wake);
+                    }
                 }
                 Err(tokio::sync::oneshot::error::TryRecvError::Empty) if check.started.elapsed() < CHECK_TIMEOUT => {}
                 Err(_) => {
@@ -1144,7 +1152,11 @@ impl<'a, D: SatelliteDevice> Bridge<'a, D> {
     async fn listen_for_wake_word(&mut self, pcm: &[i16], assistant: &AssistantHandle) -> Result<()> {
         let playing = self.answer_playing();
         let Some(listener) = &mut self.server_wake else { return Ok(()) };
-        match listener.listen(pcm, assistant, playing)? {
+        let woken = listener.listen(pcm, assistant, playing)?;
+        if let Some(audio) = listener.unnamed.take() {
+            self.save_unnamed(audio);
+        }
+        match woken {
             // Also when the answer ended while the name was checked.
             Some(Woken { stop: true, .. }) => self.stop_answer(assistant, "name").await,
             Some(Woken { wake, since, .. }) => self.wake(assistant, wake, since).await,
@@ -1325,6 +1337,16 @@ impl<'a, D: SatelliteDevice> Bridge<'a, D> {
                 warn!(%error, "could not save the run");
             }
         }
+    }
+
+    /// A near miss without the name, as `wake-<ms>.wav`: about 80 a day, 2 s each.
+    fn save_unnamed(&self, audio: Vec<i16>) {
+        let Some(dir) = self.dump.clone() else { return };
+        tokio::task::spawn_blocking(move || {
+            if let Err(error) = crate::assistant::save_wav(&dir, "wake", &audio, DEVICE_RATE) {
+                warn!(%error, "could not save the near miss");
+            }
+        });
     }
 
     /// On a thread for blocking work: up to 3.8 MB to the recordings volume would hold up the

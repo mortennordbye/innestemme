@@ -128,6 +128,9 @@ whisper-size: base
 # its words are acted on when they are a known request ("You might." -> "Good night."), and words the two
 # listeners hear differently get "Sorry, I didn't get that." instead of the chat model. Loads the same model.
 # hear-again: true
+# A wake word whose name check heard no name is heard again by Whisper tiny.en (about 110 MB, fetched once):
+# the two listeners name different wake words ("Page orders." is "Hey, Jarvis." to Whisper).
+# wake-check-again: true
 # "Party mode" / "fast party mode": every Hue light follows the music the satellite hears, through the
 # bridge's Entertainment API. The keys come from POST {"devicetype": "innestemme#engine",
 # "generateclientkey": true} to https://<bridge>/api after pressing the bridge's link button

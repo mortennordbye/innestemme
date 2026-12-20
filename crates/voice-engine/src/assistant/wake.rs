@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use tracing::{info, warn};
 use voice_assistant::dialog::WakeWord;
 use voice_assistant::lang::Lang;
+use voice_assistant::norwegian::HearIn;
 use voice_assistant::voice_gender::Gender;
 use voice_assistant::whisper::Transcribe;
 use voice_proto::SAMPLE_RATE;
@@ -70,15 +71,21 @@ pub(super) struct NameChecker {
 impl NameChecker {
     /// `jobs` gets a [`Job::NameChecked`] after each wake's result, so the worker pauses the music
     /// without waiting for the request.
+    /// `again`: `wake-check-again`'s Whisper, on this thread too.
     pub(super) fn spawn(
         mut listener: Box<dyn Transcribe>,
+        again: Option<Box<dyn HearIn>>,
         wake: WakeWord,
         jobs: mpsc::Sender<Job>,
     ) -> std::io::Result<Self> {
         let (checks, received) = mpsc::channel::<(Vec<i16>, NameReply)>();
         std::thread::Builder::new().name("name-check".into()).spawn(move || {
             for (audio, reply) in received {
-                let heard = name_in(listener.as_mut(), &wake, &audio);
+                // A near miss the satellite stopped waiting for: it timed out, or a wake followed.
+                if matches!(&reply, NameReply::Satellite(result) if result.is_closed()) {
+                    continue;
+                }
+                let heard = name_in(listener.as_mut(), again.as_deref(), &wake, &audio);
                 match reply {
                     NameReply::Wake(result) => {
                         let _ = result.send(heard.map(|h| h.named));
@@ -101,7 +108,15 @@ impl NameChecker {
 }
 
 /// Whether a wake word's audio holds the assistant's name; `None` when it could not be transcribed.
-fn name_in(transcriber: &mut dyn Transcribe, wake: &WakeWord, audio: &[i16]) -> Option<NameHeard> {
+/// With `again` (Whisper), audio whose text has no name is heard a second time: the two listeners
+/// name different wake words ("Page orders." is "Hey, Jarvis." to Whisper), and together 166 of 591
+/// recordings against 156 for Parakeet alone (docs/benchmarks.md).
+pub(super) fn name_in(
+    transcriber: &mut dyn Transcribe,
+    again: Option<&dyn HearIn>,
+    wake: &WakeWord,
+    audio: &[i16],
+) -> Option<NameHeard> {
     let start = Instant::now();
     let heard = match transcriber.transcribe(audio) {
         Ok(candidates) => candidates.into_iter().next().map(|c| c.text).unwrap_or_default(),
@@ -110,9 +125,20 @@ fn name_in(transcriber: &mut dyn Transcribe, wake: &WakeWord, audio: &[i16]) -> 
             return None;
         }
     };
-    let named = wake.in_wake_word(&heard);
-    info!(heard, named, took = ?start.elapsed(), "wake word check");
-    Some(NameHeard { named, stop: named && wake.stop_with_name(&heard) })
+    let took = start.elapsed();
+    if wake.in_wake_word(&heard) {
+        info!(heard, named = true, ?took, "wake word check");
+        return Some(NameHeard { named: true, stop: wake.stop_with_name(&heard) });
+    }
+    let Some(again) = again else {
+        info!(heard, named = false, ?took, "wake word check");
+        return Some(NameHeard { named: false, stop: false });
+    };
+    let start = Instant::now();
+    let again = again.hear_in(audio, "en");
+    let named = wake.in_wake_word_as_written(&again);
+    info!(heard, again, named, ?took, took_again = ?start.elapsed(), "wake word check");
+    Some(NameHeard { named, stop: named && wake.stop_with_name(&again) })
 }
 
 impl Worker {
@@ -150,7 +176,8 @@ impl Worker {
                 self.wake_check = Some(check);
             }
             None => {
-                let named = name_in(self.transcriber.as_mut(), &self.config.wake, &audio).map(|h| h.named);
+                let again = self.config.wake_check_again.as_deref();
+                let named = name_in(self.transcriber.as_mut(), again, &self.config.wake, &audio).map(|h| h.named);
                 self.conversation.set_wake_named(named);
                 self.hush_if_named();
             }
@@ -180,8 +207,12 @@ impl Worker {
     pub(super) fn check_name(&mut self, audio: Vec<i16>, reply: tokio::sync::oneshot::Sender<Option<NameHeard>>) {
         match &self.name_checker {
             Some(checker) => checker.check(audio, NameReply::Satellite(reply)),
+            // A near miss the satellite stopped waiting for (it timed out, or a wake followed) would
+            // hold up the next request by a check, Whisper's included.
+            None if reply.is_closed() => info!("name check no longer awaited"),
             None => {
-                let _ = reply.send(name_in(self.transcriber.as_mut(), &self.config.wake, &audio));
+                let again = self.config.wake_check_again.as_deref();
+                let _ = reply.send(name_in(self.transcriber.as_mut(), again, &self.config.wake, &audio));
             }
         }
     }
@@ -351,7 +382,7 @@ mod tests {
         let (checked, transcribed) = (Arc::default(), Arc::default());
         let (jobs, _) = mpsc::channel();
         let name = SlowName { text: heard, done: Arc::clone(&checked) };
-        worker.name_checker = Some(NameChecker::spawn(Box::new(name), worker.config.wake.clone(), jobs).unwrap());
+        worker.name_checker = Some(NameChecker::spawn(Box::new(name), None, worker.config.wake.clone(), jobs).unwrap());
         worker.transcriber = Box::new(Ear { done: Arc::clone(&transcribed) });
         Woken { worker, events, _reply: reply, checked, transcribed }
     }
@@ -440,5 +471,102 @@ mod tests {
         woken.worker.check_name(vec![0; SAMPLE_RATE as usize], reply);
         assert!(start.elapsed() < CHECK / 4);
         assert_eq!(answer.blocking_recv(), Ok(Some(NameHeard { named: true, stop: false })));
+    }
+
+    /// `wake-check-again`'s Whisper: hears `0` in anything, and counts how often it was asked.
+    struct Again(&'static str, Arc<Mutex<usize>>);
+
+    impl HearIn for Again {
+        fn hear_in(&self, _: &[i16], language: &str) -> String {
+            assert_eq!(language, "en");
+            *self.1.lock().unwrap() += 1;
+            self.0.into()
+        }
+    }
+
+    /// The name check's model hearing `text` at once.
+    struct Hears(&'static str);
+
+    impl Transcribe for Hears {
+        fn transcribe(&mut self, _: &[i16]) -> anyhow::Result<Vec<Transcript>> {
+            Ok(vec![Transcript { lang: Lang::English, text: self.0.into(), score: 0.0 }])
+        }
+    }
+
+    /// 15 Dec 19:25: Parakeet heard "Page orders.", Whisper "Hey, Jarvis.". Whisper is asked only
+    /// when Parakeet's text has no name.
+    #[test]
+    fn a_wake_word_without_the_name_is_heard_again() {
+        let wake = WakeWord::new("Jarvis");
+        let check = |parakeet: &'static str, whisper: &'static str| {
+            let asked = Arc::new(Mutex::new(0));
+            let again = Again(whisper, Arc::clone(&asked));
+            let heard = name_in(&mut Hears(parakeet), Some(&again), &wake, &[0; 4000]);
+            let asked = *asked.lock().unwrap();
+            (heard, asked)
+        };
+        let named = |stop| Some(NameHeard { named: true, stop });
+        assert_eq!(check("Page orders.", "Hey, Jarvis."), (named(false), 1));
+        assert_eq!(check("The HR is stopped.", "Hey Jarvis stop!"), (named(true), 1));
+        assert_eq!(check("Hey Jarvis.", "Hey Jarvis."), (named(false), 0));
+        assert_eq!(check("Things prompted.", "[BLANK_AUDIO]"), (Some(NameHeard { named: false, stop: false }), 1));
+        // To Whisper, "Hey, Jerry!" is the TV calling someone.
+        assert_eq!(check("Things prompted.", "Hey, Jerry!"), (Some(NameHeard { named: false, stop: false }), 1));
+        // Off: Parakeet's word only.
+        let heard = name_in(&mut Hears("Page orders."), None, &wake, &[0; 4000]);
+        assert_eq!(heard, Some(NameHeard { named: false, stop: false }));
+    }
+
+    /// Without a name check thread (the cluster: the listener is the name check's model), the
+    /// worker hears it again itself.
+    #[test]
+    fn the_worker_hears_a_wake_word_again_without_a_name_check_thread() {
+        let (mut worker, _events, _reply) = Worker::for_test(None);
+        worker.transcriber = Box::new(Hears("Pedro is."));
+        let asked = Arc::new(Mutex::new(0));
+        worker.config.wake_check_again = Some(Box::new(Again("Hey, Jarvis.", Arc::clone(&asked))));
+        worker.woken(Instant::now(), wake_audio());
+        assert_eq!(worker.conversation.wake_named(), Some(true));
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        worker.check_name(vec![0; SAMPLE_RATE as usize], reply);
+        assert_eq!(answer.blocking_recv(), Ok(Some(NameHeard { named: true, stop: false })));
+        assert_eq!(*asked.lock().unwrap(), 2);
+        // A near miss the satellite stopped waiting for costs the worker nothing.
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        drop(answer);
+        worker.check_name(vec![0; SAMPLE_RATE as usize], reply);
+        assert_eq!(*asked.lock().unwrap(), 2);
+    }
+
+    /// On the name check's own thread, Whisper goes with Parakeet.
+    #[test]
+    fn the_name_check_thread_hears_a_wake_word_again() {
+        let (worker, _events, _reply) = Worker::for_test(None);
+        let ((jobs, _), (jobs2, _)) = (mpsc::channel(), mpsc::channel());
+        let asked = Arc::new(Mutex::new(0));
+        let again = Box::new(Again("Hey Jarvis!", Arc::clone(&asked)));
+        let checker =
+            NameChecker::spawn(Box::new(Hears("Hey Jarvin.")), Some(again), worker.config.wake.clone(), jobs).unwrap();
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        checker.check(vec![0; 4000], NameReply::Satellite(reply));
+        assert_eq!(answer.blocking_recv(), Ok(Some(NameHeard { named: true, stop: false })));
+        assert_eq!(*asked.lock().unwrap(), 0, "\"Hey Jarvin.\" is near the name: Whisper is not asked");
+        let asked = Arc::new(Mutex::new(0));
+        let again = Box::new(Again("Hey, Jarvis.", Arc::clone(&asked)));
+        let checker =
+            NameChecker::spawn(Box::new(Hears("Page orders.")), Some(again), worker.config.wake.clone(), jobs2)
+                .unwrap();
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        checker.check(vec![0; 4000], NameReply::Satellite(reply));
+        assert_eq!(answer.blocking_recv(), Ok(Some(NameHeard { named: true, stop: false })));
+        assert_eq!(*asked.lock().unwrap(), 1);
+        // One the satellite stopped waiting for is not checked.
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        drop(answer);
+        checker.check(vec![0; 4000], NameReply::Satellite(reply));
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        checker.check(vec![0; 4000], NameReply::Satellite(reply));
+        answer.blocking_recv().unwrap();
+        assert_eq!(*asked.lock().unwrap(), 2);
     }
 }

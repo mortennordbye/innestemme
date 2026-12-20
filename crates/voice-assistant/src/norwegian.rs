@@ -16,6 +16,11 @@ use crate::resample::resample_24k_to_16k;
 /// (docs/benchmarks.md).
 pub const DEFAULT_REPO: &str = "csukuangfj/sherpa-onnx-whisper-small";
 
+/// The smallest export: the wake word's second name check (`wake-check-again`), where it names
+/// nearly as many wake words as small, 7 times faster (docs/benchmarks.md). Its default limit of 6
+/// tokens a second stays: the name comes first, and a higher one let it loop on noise for 1 s.
+pub const WAKE_REPO: &str = "csukuangfj/sherpa-onnx-whisper-tiny.en";
+
 pub struct NorwegianFiles {
     encoder: PathBuf,
     decoder: PathBuf,

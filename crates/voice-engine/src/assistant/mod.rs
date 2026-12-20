@@ -107,6 +107,9 @@ pub struct AssistantConfig {
     /// Listens for the name in a wake word instead of the main listener: the fast model misses
     /// the name more often, and this check runs while the request is still being spoken.
     pub wake_listener: Option<Box<dyn Transcribe>>,
+    /// `wake-check-again`: Whisper hears a wake word again when the name check's text has no name.
+    /// On the name check's thread when there is one, else on the worker's.
+    pub wake_check_again: Option<Box<dyn voice_assistant::norwegian::HearIn>>,
     /// Place used when a weather question names none; also the home's name in answers.
     pub home: Option<String>,
     /// The home's street address or coordinates: exact weather, and the stops near it.

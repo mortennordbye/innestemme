@@ -2,7 +2,7 @@ use std::io::IsTerminal;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use clap::{CommandFactory, FromArgMatches, Parser, ValueEnum};
@@ -196,6 +196,15 @@ struct Args {
     /// cluster), and on 6 cores 2 stay free for the request's draft, transcribed meanwhile.
     #[arg(long, env = "VOICE_WAKE_CHECK_THREADS", default_value_t = 4)]
     wake_check_threads: usize,
+    /// A wake word whose name check heard no name is heard again by a small Whisper in English: the
+    /// two name different wake words ("Page orders." is "Hey, Jarvis." to it). Only for wake words
+    /// without the name: about 0.05 s a check on an M4 Pro, about 0.4 s on the cluster's CPU, where
+    /// it runs on the worker's thread (startup logs the time of one).
+    #[arg(long, env = "VOICE_WAKE_CHECK_AGAIN", default_value_t = false, action = clap::ArgAction::Set)]
+    wake_check_again: bool,
+    /// The Whisper for that second check (sherpa-onnx export, int8).
+    #[arg(long, env = "VOICE_WAKE_CHECK_AGAIN_MODEL", default_value = voice_assistant::norwegian::WAKE_REPO)]
+    wake_check_again_model: String,
     /// Run Whisper on the Apple GPU. Needs a build with `--features metal`.
     #[arg(long, env = "VOICE_STT_GPU")]
     stt_gpu: bool,
@@ -659,6 +668,22 @@ fn wake_listener(args: &Args, threads: usize) -> Result<Option<Box<dyn Transcrib
     }
 }
 
+/// The second name check's Whisper, with the time of one check on a wake word's length of silence:
+/// the check runs while a near miss waits at most 1.5 s, so the log shows at once whether it fits.
+fn wake_check_again(args: &Args, threads: usize) -> Result<Box<dyn voice_assistant::norwegian::HearIn>> {
+    use voice_assistant::norwegian::{HearIn, Norwegian, NorwegianFiles};
+    let files = NorwegianFiles::fetch(&args.wake_check_again_model)?;
+    let threads = args.wake_check_threads.clamp(1, threads);
+    info!(model = %files.encoder().display(), threads, "loading whisper for the wake word check");
+    let whisper = Norwegian::load(&files, threads)?;
+    // A near miss's 2 s preroll at 24 kHz. Silence: a lower bound, as Whisper pads its input.
+    whisper.hear_in(&[0; 48_000], "en");
+    let start = Instant::now();
+    whisper.hear_in(&[0; 48_000], "en");
+    info!(took = ?start.elapsed(), "wake word check again warmed up");
+    Ok(Box::new(whisper))
+}
+
 fn say(args: &Args) -> voice_assistant::tts::Say {
     voice_assistant::tts::Say { english: args.say_voice.clone(), norwegian: args.say_voice_no.clone() }
 }
@@ -748,6 +773,10 @@ fn assistant_config(
 ) -> Result<AssistantConfig> {
     Ok(AssistantConfig {
         wake_listener,
+        wake_check_again: match args.wake_check_again {
+            true => Some(wake_check_again(args, threads)?),
+            false => None,
+        },
         home: args.home.clone(),
         address: args.address.clone(),
         transit_stops: args.transit_stops.clone(),
@@ -933,6 +962,7 @@ fn web(
         "wake_check_from": args.wake_check_from,
         "norwegian_groceries": args.norwegian_groceries,
         "hear_again": args.hear_again,
+        "wake_check_again": args.wake_check_again,
         "answer_player": args.answer_player,
         "threads": threads,
         "speech_cache": args.speech_cache.as_ref().map(|dir| dir.display().to_string()),

@@ -22,6 +22,7 @@ fn main() -> Result<()> {
     let models = Arc::new(WakeModels::load(&model)?);
     let name = voice_assistant::dialog::WakeWord::new(&std::env::var("NAME").unwrap_or_else(|_| "Jarvis".into()));
     let named = |text: &str| if name.in_wake_word(text) { "named" } else { "-" };
+    let named_again = |text: &str| if name.in_wake_word_as_written(text) { "named" } else { "-" };
     let mut parakeet = common::parakeet_from_env()?;
     let before = std::env::var("BEFORE_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(1500usize) * 16;
     let after = std::env::var("AFTER_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(200usize) * 16;
@@ -51,7 +52,7 @@ fn main() -> Result<()> {
                 println!(
                     "{best:.2}\t{took}ms\t{file}\t{text}\t{}\t{again_took}ms\t{again}\t{}",
                     named(&text),
-                    named(&again)
+                    named_again(&again)
                 );
             }
             None => println!("{best:.2}\t{took}ms\t{file}\t{text}\t{}", named(&text)),
