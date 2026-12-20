@@ -36,7 +36,7 @@ pub fn prune(dir: &Path, keep: Duration) -> std::io::Result<usize> {
 /// The millisecond stamp of a recording's file name.
 fn stamp(path: &Path) -> Option<u128> {
     let name = path.file_name()?.to_str()?.strip_suffix(".wav")?;
-    let ms = ["run-", "utterance-", "answer-"].iter().find_map(|prefix| name.strip_prefix(prefix))?;
+    let ms = ["run-", "utterance-", "answer-", "wake-"].iter().find_map(|prefix| name.strip_prefix(prefix))?;
     ms.parse().ok()
 }
 

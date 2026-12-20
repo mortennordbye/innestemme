@@ -184,6 +184,7 @@ impl Worker {
     ) -> (Self, broadcast::Receiver<AssistantEvent>, rtrb::Consumer<i16>) {
         let config = AssistantConfig {
             wake_listener: None,
+            wake_check_again: None,
             home: None,
             address: None,
             transit_stops: Vec::new(),

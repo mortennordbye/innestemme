@@ -278,7 +278,8 @@ impl AssistantProcessor {
         worker.transcriber.transcribe(&[0i16; FRAME_SAMPLES * 12])?;
         if let Some(mut listener) = wake_listener {
             listener.transcribe(&[0i16; FRAME_SAMPLES * 12])?;
-            worker.name_checker = Some(NameChecker::spawn(listener, worker.config.wake.clone(), jobs.clone())?);
+            let again = worker.config.wake_check_again.take();
+            worker.name_checker = Some(NameChecker::spawn(listener, again, worker.config.wake.clone(), jobs.clone())?);
         }
         info!(elapsed = ?start.elapsed(), "listener warmed up");
         let names = worker.name_checker.clone();

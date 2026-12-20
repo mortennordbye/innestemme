@@ -1872,6 +1872,7 @@ function renderSystem() {
     ["Speech to text", { parakeet: "Parakeet TDT 0.6B (English)", whisper: "Whisper" }[a.listener] || a.listener],
     ["Norwegian groceries", a.norwegian_groceries ? "on · Whisper small" : "off", a.norwegian_groceries ? "ok" : "off"],
     ["Hear again", a.hear_again ? "on · Whisper small" : "off", a.hear_again ? "ok" : "off"],
+    ["Wake word check again", a.wake_check_again ? "on · Whisper tiny.en" : "off", a.wake_check_again ? "ok" : "off"],
     ["Understanding", a.language_model ? "rules + language model" : "rules only"],
     ["Muted", listening.available ? (listening.listening ? "no" : "yes") : null, listening.listening ? null : "bad"],
   ]);

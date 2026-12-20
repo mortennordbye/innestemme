@@ -1312,6 +1312,36 @@ async fn near_miss_without_the_name_keeps_streaming() {
     assert_eq!(h.audio(0.3).await, ["assistant: check_name 9216 samples"]);
 }
 
+/// With `dump`, a near miss the name check heard no name in is kept as `wake-<ms>.wav`: the TV as
+/// the name check hears it.
+#[tokio::test(start_paused = true)]
+async fn near_miss_without_the_name_is_saved() {
+    let dir = std::env::temp_dir().join(format!("near-miss-{}", std::process::id()));
+    let mut h = Harness::server_wake(Mode::Player);
+    h.bridge.dump = Some(dir.clone());
+    near_miss(&mut h).await;
+    h.calls.name_checks.pop_front().unwrap().send(Some(NameHeard { named: false, stop: false })).unwrap();
+    assert_eq!(h.audio(0.0).await, NOTHING);
+    let saved = || -> Vec<String> {
+        std::fs::read_dir(&dir)
+            .map(|entries| {
+                entries
+                    .filter_map(|e| e.ok()?.file_name().into_string().ok())
+                    .filter(|name| name.starts_with("wake-"))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    for _ in 0..200 {
+        if !saved().is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(saved().len(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[tokio::test(start_paused = true)]
 async fn near_miss_without_the_name_is_cleared_with_logging_off() {
     let mut h = Harness::server_wake(Mode::Player);

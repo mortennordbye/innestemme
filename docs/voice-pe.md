@@ -76,7 +76,8 @@ can hold a device: stop a laptop instance before the cluster's starts, or the tw
   entity and no longer reach it.
 - **Recordings.** `dump-utterances: <dir>` keeps every utterance and run as a wav; a run's wav starts two seconds
   before the wake word. What the microphone hears while an answer plays on the player is kept as
-  `answer-<ms>.wav` (2 minutes at most), to measure the echo under the answer. `examples/wake_score.rs` and `examples/wake_text.rs` score them. `dump-keep-days: <n>`
+  `answer-<ms>.wav` (2 minutes at most), to measure the echo under the answer, and a near miss of the wake word
+  the name check heard no name in as `wake-<ms>.wav` (2 s, about 80 a day, mostly the TV). `examples/wake_score.rs` and `examples/wake_text.rs` score them. `dump-keep-days: <n>`
   deletes recordings made more than n days before the newest one, checked every hour (default: keep all); a
   week with nobody talking to it deletes nothing.
 
