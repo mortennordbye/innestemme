@@ -99,6 +99,8 @@ pub enum Intent {
     Script(String),
     /// Reverse the last action: "reverse that", "undo", "switch it back".
     Undo,
+    /// The last answer once more: "What?", "Come again?", "Say that again".
+    SayAgain,
     /// The TV: "turn off the TV", "put Netflix on the TV".
     Tv(TvCommand),
     /// The rest of the house: status, sun, phones, guest Wi-Fi, camera, alarm.
@@ -316,6 +318,43 @@ fn parse_with(text: &str, notes: bool) -> Intent {
     }
 }
 
+/// Whole phrases that ask for the last answer again, "please" left out. On 19 Dec "What?" after an
+/// odd answer went to the chat model and got "I find the quiet contemplation of a good story quite
+/// restorative." Whole phrases only: "what time is it" and "what was that song" are other requests,
+/// and "Sorry?" alone is an apology.
+const SAY_AGAIN: &[&str] = &[
+    "what",
+    "huh",
+    "pardon",
+    "pardon me",
+    "come again",
+    "sorry what",
+    "sorry come again",
+    "what was that",
+    "what did you say",
+    "say that again",
+    "say it again",
+    "say again",
+    "can you say that again",
+    "could you say that again",
+    "repeat that",
+    "can you repeat that",
+    "could you repeat that",
+    "hva",
+    "hæ",
+    "hva sa du",
+    "si det igjen",
+    "kan du si det igjen",
+    "gjenta det",
+    "kan du gjenta",
+    "kan du gjenta det",
+];
+
+fn says_again(words: &[String]) -> bool {
+    let phrase: Vec<&str> = words.iter().map(String::as_str).filter(|w| !["please", "takk"].contains(w)).collect();
+    SAY_AGAIN.contains(&phrase.join(" ").as_str())
+}
+
 /// Words the transcriber gets wrong in requests, from the engine's logs, and what was said. Only
 /// mishearings that are no request of their own: "stand out" is never asked for.
 const MISHEARD: &[(&[&str], &[&str])] = &[
@@ -379,6 +418,10 @@ fn rules(text: &str, notes: bool) -> Intent {
     // Whole short phrases only, so it takes nothing from the skills ("how are the lights" is not it).
     if let Some(chat) = crate::smalltalk::parse(&words) {
         return Intent::SmallTalk(chat);
+    }
+    // Before music: "repeat that" is the answer, "repeat this song" the music.
+    if says_again(&words) {
+        return Intent::SayAgain;
     }
     // Before the sums, timers and shopping list: a note holds any words ("remember that the timer
     // is in the drawer", "my locker is number 12").
@@ -580,7 +623,8 @@ pub fn split_commands(text: &str) -> Option<Vec<String>> {
         return None;
     }
     let parts: Vec<String> = parts.iter().map(|p| p.join(" ").trim_end_matches([',', ';']).trim().to_owned()).collect();
-    let requests = parts.iter().all(|p| !matches!(parse(p), Intent::Unknown | Intent::Thanks | Intent::Cancel));
+    let requests =
+        parts.iter().all(|p| !matches!(parse(p), Intent::Unknown | Intent::Thanks | Intent::Cancel | Intent::SayAgain));
     requests.then_some(parts)
 }
 
@@ -719,6 +763,21 @@ mod tests {
         assert_eq!(parse("Reverse that."), Intent::Undo);
         assert_eq!(parse("undo"), Intent::Undo);
         assert_eq!(parse("switch it back"), Intent::Undo);
+        for said in [
+            "What?",
+            "Come again?",
+            "Say that again, please.",
+            "Can you repeat that?",
+            "What did you say?",
+            "Hva sa du?",
+        ] {
+            assert_eq!(parse(said), Intent::SayAgain, "{said}");
+        }
+        // Other requests, and an apology.
+        assert_eq!(parse("Repeat this song"), Intent::Music(MusicCommand::Repeat(Repeat::One)));
+        assert_ne!(parse("What was that song?"), Intent::SayAgain);
+        assert_ne!(parse("What time is it?"), Intent::SayAgain);
+        assert_ne!(parse("Sorry?"), Intent::SayAgain);
         assert_eq!(parse("Thank you."), Intent::Thanks);
         assert_eq!(parse("Good evening."), Intent::Briefing);
         assert_eq!(parse("God kveld"), Intent::Briefing);
@@ -984,7 +1043,7 @@ mod tests {
             (r#"what do you know about Edvard Munch"#, r#"Lookup("Edvard Munch")"#),
             (r#"what do you know about Bergen"#, r#"Lookup("Bergen")"#),
             (r#"hva vet du om Edvard Munch"#, r#"Unknown"#),
-            (r#"what did you say"#, r#"Unknown"#),
+            (r#"what did you say"#, r#"SayAgain"#),
             (r#"what did you say about the weather"#, r#"Weather { place: None, day: Today, focus: General }"#),
             (
                 r#"what did you say about the timer"#,

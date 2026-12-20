@@ -163,6 +163,7 @@ impl AssistantProcessor {
             wake_check: None,
             conversation: Conversation::default(),
             said: VecDeque::new(),
+            last_answer: None,
             speech_ended: None,
             last_lights: None,
             shopping,

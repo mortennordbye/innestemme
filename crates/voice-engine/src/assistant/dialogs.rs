@@ -253,6 +253,7 @@ impl Worker {
             wake_check: None,
             conversation: Conversation::default(),
             said: VecDeque::new(),
+            last_answer: None,
             speech_ended: None,
             last_lights: None,
             shopping: ShoppingList::default(),
@@ -2220,4 +2221,22 @@ fn its_own_answer_heard_again_is_no_request() {
     dialog.worker.said.push_back((Instant::now(), "Sleep well. Good night, sir.".into()));
     assert_eq!(dialog.say_aloud("You might, sir."), (None, None));
     assert!(ha.take_calls().is_empty());
+}
+
+/// 19 Dec 2026: "What?" after an odd answer went to the chat model and got another odd one.
+#[test]
+fn what_says_the_last_answer_again() {
+    let ha = FakeHa::new();
+    let mut dialog = Dialog::new(Some(&ha));
+    assert_eq!(said(dialog.say("Jarvis, what did you say?")), "I haven't said anything yet.");
+    let answer = said(dialog.say("Jarvis, turn on the kitchen lights"));
+    assert_eq!(answer, "Okay, the kitchen lights are on.");
+    ha.take_calls();
+    // In the follow-up window, without the name; nothing is switched again.
+    assert_eq!(said(dialog.say("What?")), answer);
+    assert_eq!(said(dialog.say("Jarvis, say that again please")), answer);
+    assert!(ha.take_calls().is_empty());
+    // After a wake word without the name it is the TV.
+    dialog.worker.conversation.wake = Some(Wake { at: Instant::now(), named: Some(false) });
+    assert_eq!(dialog.say("What?"), None);
 }

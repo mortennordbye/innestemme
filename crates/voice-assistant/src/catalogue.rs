@@ -488,6 +488,17 @@ pub const SKILLS: &[Skill] = &[
         norwegian: &["Takk", "Glem det", "Ikke deg"],
     },
     Skill {
+        id: "say_again",
+        name: "Say it again",
+        group: "Everyday",
+        icon: "chat",
+        does: "Says the last answer once more. After a wake word the TV set off, \"what?\" is the TV and gets nothing.",
+        source: "The assistant's memory",
+        calls: &[],
+        examples: &["What?", "Come again?", "Say that again", "What did you say?"],
+        norwegian: &["Hva sa du?", "Si det igjen"],
+    },
+    Skill {
         id: "news",
         name: "News",
         group: "Everyday",

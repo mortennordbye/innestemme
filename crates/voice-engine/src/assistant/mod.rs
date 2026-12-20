@@ -330,6 +330,8 @@ struct Worker {
     conversation: Conversation,
     /// Sentences spoken lately, to tell the answer coming back through the microphone from a request.
     said: VecDeque<(Instant, String)>,
+    /// The last answer as it was spoken, for "say that again".
+    last_answer: Option<String>,
     /// When the speaker stopped talking, for how long the answer took to start.
     speech_ended: Option<Instant>,
     /// The lights switched last, how, and when, for "turn them back on" and "reverse that".
@@ -836,7 +838,8 @@ impl Worker {
         // A chat reply has a word limit of its own: "No I'm feeling sick like I'm not feeling well."
         // was 9 words that do not open like a request (23 Nov).
         let room = !addressed && (self.conversation.wake.is_none() || unnamed) && room_talk(&as_heard) && !talk_on;
-        let chat = !addressed && unnamed && matches!(parsed, Intent::SmallTalk(_));
+        // "What?" from the TV would say the last answer again.
+        let chat = !addressed && unnamed && matches!(parsed, Intent::SmallTalk(_) | Intent::SayAgain);
         let weather =
             !addressed && unnamed && !joined && matches!(parsed, Intent::Weather { .. }) && !weather_asked(&as_heard);
         let unasked = scrap || room || chat || weather;
@@ -930,6 +933,7 @@ impl Worker {
                 self.conversation.remember(&voice_assistant::talk::as_meant(text), raw);
             }
             self.conversation.answered(text);
+            self.last_answer = Some(answer.clone());
             let turn = self.turn_for(text, Some(answer.clone()), Outcome::Answered, start);
             info!(request = text, answer, ?lang, skill = turn.skill, after = ?start.elapsed(), "answering");
             self.turn = Some(turn);
@@ -971,11 +975,15 @@ impl Worker {
         }
         self.conversation.answered(text);
         self.conversation.remember_rule(text, &answer);
+        // Said again as it was: styled twice it would get a second opener.
+        let again = intent::parse(text) == Intent::SayAgain;
         let answer = match &mut self.persona {
+            _ if again => answer,
             Some(persona) if lang == Lang::English && (lead.is_some() || plain) => persona.after_lead(&answer),
             Some(persona) if lang == Lang::English => persona.style(&answer, jiff::ZonedDateTime::now().hour() as u8),
             _ => answer,
         };
+        self.last_answer = Some(answer.clone());
         // A note as the persona says it ("Your bike is in the shed, sir.") is still a note.
         for sentence in answer.split_inclusive(['.', '?', '!']).map(str::trim) {
             let lower = sentence.to_lowercase();
@@ -1542,6 +1550,11 @@ impl Worker {
             Intent::Scene(request) => self.scene(&request, lang),
             Intent::Script(request) => self.script(&request, lang),
             Intent::Undo => self.undo(lang),
+            Intent::SayAgain => match &self.last_answer {
+                Some(answer) => answer.clone(),
+                None if no => "Jeg har ikke sagt noe ennå.".into(),
+                None => "I haven't said anything yet.".into(),
+            },
             Intent::Thanks if no => "Bare hyggelig.".into(),
             Intent::Thanks => "You're welcome.".into(),
             Intent::SmallTalk(chat) => {

@@ -133,6 +133,8 @@ impl Intent {
             Intent::Scene(_) => Meta::of("scene"),
             Intent::Script(_) => Meta::of("script"),
             Intent::Undo => Meta::of("undo"),
+            // Not at once: "what" opens most questions.
+            Intent::SayAgain => Meta::of("say_again").reads(),
             Intent::Tv(command) => tv(command),
             Intent::House(command) => house(command),
             Intent::Routine(routine) => Meta::of(match routine {
