@@ -158,22 +158,23 @@ impl Worker {
         self.end_turn(TurnEnd::Spoken { seconds });
     }
 
-    /// Speaks outside a conversation, after a chime. The audio also goes to satellites as an
-    /// announcement.
+    /// Speaks outside a conversation (a timer ran out, a reminder, a warning), after a chime, where
+    /// answers play. The Voice PE's own announcement of "Your 5 minute timer is done." stopped
+    /// after 0 bytes on 19 Dec, where the answer player plays every answer.
     pub(super) fn announce(&mut self, text: &str, chime: Vec<i16>, lang: Lang) {
-        self.announce_on(text, chime, lang, AnnounceOn::Device);
+        self.announce_on(text, chime, lang, AnnounceOn::AnswerPlayer, false);
     }
 
-    /// Text from outside (Home Assistant's) goes through `speak_live`, never into the speech
-    /// cache: it is anything at all, and each one would stay on disk.
-    fn announce_on(&mut self, text: &str, chime: Vec<i16>, lang: Lang, on: AnnounceOn) {
+    /// `live`: text from outside (Home Assistant's) goes through `speak_live`, never into the
+    /// speech cache: it is anything at all, and each one would stay on disk.
+    fn announce_on(&mut self, text: &str, chime: Vec<i16>, lang: Lang, on: AnnounceOn, live: bool) {
         // Deaf while it plays, like an answer.
         self.busy.store(true, Relaxed);
         let mut audio = chime;
         let mut sink = |pcm: &[i16]| audio.extend_from_slice(pcm);
-        let spoken = match on {
-            AnnounceOn::Device => self.tts.speak(text, lang, &mut sink),
-            AnnounceOn::AnswerPlayer | AnnounceOn::Player(_) => self.tts.speak_live(text, lang, &mut sink),
+        let spoken = match live {
+            false => self.tts.speak(text, lang, &mut sink),
+            true => self.tts.speak_live(text, lang, &mut sink),
         };
         if let Err(error) = spoken {
             warn!(%error, "speech synthesis failed");
@@ -203,7 +204,7 @@ impl Worker {
             _ => AnnounceOn::AnswerPlayer,
         };
         info!(text = crate::web::one_line(&announcement.text), ?on, "announcement from Home Assistant");
-        self.announce_on(&announcement.text, Vec::new(), announcement.lang, on);
+        self.announce_on(&announcement.text, Vec::new(), announcement.lang, on, true);
     }
 
     pub(super) fn play(&mut self, pcm: &[i16]) {

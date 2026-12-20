@@ -1400,15 +1400,14 @@ async fn announcements_play_where_answers_play() {
         assert_eq!(h.event(announcement(AnnounceOn::AnswerPlayer)).await, [format!("announce {BASE}/speech/0.wav")]);
     }
     let mut h = Harness::new(Mode::Player);
-    assert_eq!(h.event(announcement(AnnounceOn::Device)).await, [format!("announce {BASE}/speech/0.wav")]);
     assert_eq!(h.event(announcement(AnnounceOn::AnswerPlayer)).await, NOTHING);
-    assert_eq!(h.announced(1), [answer_on_player(1)]);
+    assert_eq!(h.announced(1), [answer_on_player(0)]);
     assert_eq!(h.event(announcement(AnnounceOn::Player("media_player.kitchen".into()))).await, NOTHING);
-    assert_eq!(h.announced(1), [format!("media_player.kitchen {BASE}/speech/2.wav 40")]);
+    assert_eq!(h.announced(1), [format!("media_player.kitchen {BASE}/speech/1.wav 40")]);
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_finished_timer_is_announced_once_not_rung_by_the_device() {
+async fn a_finished_timer_is_announced_once_on_the_answer_player_not_rung_by_the_device() {
     let notice = |kind| Notice {
         kind,
         id: "timer-1".into(),
@@ -1425,7 +1424,9 @@ async fn a_finished_timer_is_announced_once_not_rung_by_the_device() {
     let done = AssistantEvent::Announcement {
         text: "Your 5 minute timer is done.".into(),
         audio: vec![0; 2400].into(),
-        on: AnnounceOn::Device,
+        on: AnnounceOn::AnswerPlayer,
     };
-    assert_eq!(h.event(done).await, [format!("announce {BASE}/speech/0.wav")]);
+    // Not on the device: its announcement of this stopped after 0 bytes (19 Dec).
+    assert_eq!(h.event(done).await, NOTHING);
+    assert_eq!(h.announced(1), [answer_on_player(0)]);
 }

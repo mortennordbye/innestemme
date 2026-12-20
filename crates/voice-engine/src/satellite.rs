@@ -1103,15 +1103,13 @@ impl<'a, D: SatelliteDevice> Bridge<'a, D> {
                     })
                     .await?;
             }
-            // What Home Assistant announces plays where answers play, or on a room's speaker.
-            AssistantEvent::Announcement { text, audio, on, .. }
-                if on != AnnounceOn::Device && self.delivery.player().is_some() =>
-            {
+            // Announcements play where answers play, or on a room's speaker.
+            AssistantEvent::Announcement { text, audio, on, .. } if self.delivery.player().is_some() => {
                 let Some(player) = self.delivery.player().cloned() else { return Ok(()) };
                 let url = format!("{}{}", self.base_url, self.speech.put(&audio, SAMPLE_RATE));
                 let entity = match on {
                     AnnounceOn::Player(entity) => entity,
-                    _ => player.entity.clone(),
+                    AnnounceOn::AnswerPlayer => player.entity.clone(),
                 };
                 info!(url, text, player = entity, "announcement for the player");
                 tokio::task::spawn_blocking(move || {
