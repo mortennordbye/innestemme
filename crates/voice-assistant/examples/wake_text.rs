@@ -5,7 +5,7 @@
 //! (default 4). WHISPER=1 also prints what the groceries' Whisper small hears in it, told the speech
 //! is English; WHISPER=<repo> another sherpa-onnx Whisper export (`csukuangfj/sherpa-onnx-whisper-base.en`).
 //! Each text is followed by whether the engine's name check takes it as the name (NAME, default
-//! Jarvis): `named` or `-`.
+//! Jarvis, with the built-in spellings only; `wake-spellings` is not read): `named` or `-`.
 
 use std::sync::Arc;
 

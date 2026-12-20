@@ -45,8 +45,8 @@ of the compute threads, so the listener does not wait for it. The music pauses o
 keeps most of the cores; on the cluster's 6, 2 stay free for the request's draft. The wake word is either openWakeWord in the engine
 (`wake-model`, on a satellite's continuous stream) or the name at the start of the transcript ("Homie, what's the
 weather?"), with known misspellings (`dialog.rs`). In a wake word's own audio the name check also takes a word near
-the name: right after a greeting, one that starts with its sound and is at least half like it ("Hey Jarmas.",
-"Hey Jerus."); anywhere, one that is close to it.
+Jarvis (the only name with recordings to set the bounds by): right after a call ("hey", "hi", "hello"), one that
+starts with its sound and is at least half like it ("Hey Jarmas.", "Hey Jerus."); anywhere, one that is close to it.
 
 **Hearing again.** With `hear-again`, an English request said to the assistant (its name in the words, a wake word
 whose name check said yes, or a reply in a chat) of at most 8 words and 5 s that the rules do not know, or a weather

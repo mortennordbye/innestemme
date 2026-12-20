@@ -89,12 +89,18 @@ const SPELLINGS: &[(&str, &[&str])] = &[
 ];
 
 /// How near a word in a wake word's audio must be to the name to count as it (`names::similarity`:
-/// letters to change, over the longer word). In the 591 wake word recordings of 21 Nov to 20 Dec,
-/// the spellings found the name in 134 and these in 22 more; none of the 608 checks without the name
-/// (Loki 13-20 Dec, mostly the TV) had such a word. Right after a greeting, half: "Hey darkness"
-/// (0.38) stays the song. Elsewhere, close: "jars" (0.67) is a word of its own.
-const NEAR_AFTER_GREETING: f32 = 0.5;
-const NEAR_ANYWHERE: f32 = 0.8;
+/// letters to change, over the longer word), right after a call and anywhere. Only for
+/// names with recordings to set it by: for Homie, "home" is 0.8; for Freya, "Hei fra" is 0.6.
+/// Jarvis: in the 591 wake word recordings of 21 Nov to 20 Dec the spellings found the name in 134
+/// and these in 22 more, and none of the 608 checks without the name (Loki 13-20 Dec, mostly the TV)
+/// had such a word. After a call, half: "Hey darkness" (0.38) stays the song; 0.55 would keep out
+/// "Hey Chris" and "Hey Jamie" (0.5), never heard in those checks, and lose 9 real wake words ("Hey
+/// Jerus.", "Hey Darmus."). Anywhere, close: "jars" (0.67) is a word of its own.
+const NEAR: &[(&str, f32, f32)] = &[("jarvis", 0.5, 0.8)];
+
+/// Words that call someone by name. Not the other greetings: "That's okay. Chris said ..." holds no
+/// call.
+const CALLS: &[&str] = &["hey", "hei", "hi", "hai", "hay", "hallo", "hello"];
 
 /// Everyday words a transcriber writes for the name in a wake word ("Hey German."). They count only
 /// right after a greeting and only in the wake word's own audio, which the wake word model already
@@ -108,6 +114,9 @@ pub struct WakeWord {
     name: String,
     spellings: Vec<String>,
     after_greeting: &'static [&'static str],
+    /// How near a word must be to count as the name, after a call and anywhere; only for names with
+    /// recordings to set it by.
+    near: Option<(f32, f32)>,
 }
 
 impl Default for WakeWord {
@@ -124,7 +133,8 @@ impl WakeWord {
             spellings.extend(known.iter().map(|s| s.to_string()));
         }
         let after_greeting = AFTER_GREETING.iter().find(|(k, _)| *k == key).map_or(&[][..], |(_, words)| *words);
-        Self { name: name.to_owned(), spellings, after_greeting }
+        let near = NEAR.iter().find(|(k, ..)| *k == key).map(|&(_, called, anywhere)| (called, anywhere));
+        Self { name: name.to_owned(), spellings, after_greeting, near }
     }
 
     /// Adds ways a transcriber writes the name, beyond the built-in ones.
@@ -165,23 +175,27 @@ impl WakeWord {
         (0..words.len())
             .filter(|&i| {
                 let greeted = i > 0 && is_greeting(&words[i - 1]);
+                let called = i > 0 && CALLS.contains(&words[i - 1].as_str());
                 self.matches(&words[i])
                     || (greeted && self.after_greeting.contains(&words[i].as_str()))
-                    || self.near_name(&words[i], greeted)
+                    || self.near_name(&words[i], called)
             })
             .collect()
     }
 
     /// A word that starts with the name's sound and is near it: the transcriber writes the name in
     /// new ways all the time ("Hey Jarmas.", "Hey Jerus.", "Hey Jordis."), too many to list.
-    fn near_name(&self, word: &str, greeted: bool) -> bool {
-        let name = normalize(&self.name);
-        let word: String = word.chars().filter(char::is_ascii_alphabetic).collect();
+    fn near_name(&self, word: &str, called: bool) -> bool {
+        let Some((after_call, anywhere)) = self.near else { return false };
+        let letters = |text: &str| -> String {
+            text.chars().filter(|c| c.is_alphabetic()).flat_map(char::to_lowercase).collect()
+        };
+        let (name, word) = (letters(&self.name), letters(word));
         let sound = |c: Option<char>| match c {
             Some('j' | 'd' | 'g' | 'c') => Some('j'),
             c => c,
         };
-        let near = if greeted { NEAR_AFTER_GREETING } else { NEAR_ANYWHERE };
+        let near = if called { after_call } else { anywhere };
         sound(word.chars().next()) == sound(name.chars().next()) && crate::names::similarity(&word, &name) >= near
     }
 
@@ -362,7 +376,7 @@ mod tests {
             "Hey Jorvis. What's up?",
             "Hi Daris.",
             "Hey Jardus.",
-            "Okay. Jardis.",
+            "Jardis.",
         ] {
             assert!(wake.in_wake_word(heard), "{heard}");
         }
@@ -370,8 +384,15 @@ mod tests {
             assert!(!wake.in_wake_word(heard), "{heard}");
         }
         // Not near enough, or not the name's sound.
-        for heard in ["Hello darkness, my old friend.", "Hey guys.", "Hey darling.", "Hey Dennis.", "Pass me the jars."]
-        {
+        for heard in [
+            "Hello darkness, my old friend.",
+            "Hey guys.",
+            "Hey darling.",
+            "Hey Dennis.",
+            "Pass me the jars.",
+            "That's okay. Davis said so.",
+            "Good morning, Jamie.",
+        ] {
             assert!(!wake.in_wake_word(heard), "{heard}");
         }
         // What the name check heard in wake words without the name (Loki, 13-20 Dec, mostly the TV).
@@ -392,6 +413,13 @@ mod tests {
         // Elsewhere they are the words they are.
         assert_eq!(wake.strip("Hey German, how are you?"), None);
         assert!(!WakeWord::new("Homie").in_wake_word("Hey German."));
+        // Names without recordings to set the bounds by take no near words.
+        for (name, heard) in
+            [("Homie", "Welcome home."), ("Homie", "Hey Howie."), ("Freya", "Hei fra stua."), ("Freya", "God fredag.")]
+        {
+            assert!(!WakeWord::new(name).in_wake_word(heard), "{name}: {heard}");
+            assert!(!WakeWord::new(name).stop_with_name(&format!("{heard} Stop.")), "{name}: {heard}");
+        }
     }
 
     /// Whether a phrase holds the name, word by word as the engine checks a transcript.

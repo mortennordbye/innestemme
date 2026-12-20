@@ -525,9 +525,11 @@ wake words only one of them names read as "Hey Jarvis" in the other ("Hey, Jerus
 | and Whisper base.en instead | 163 | 92 ms more |
 | and Whisper small instead | 168 | 342 ms more |
 
-Words near the name: right after a greeting, a word that starts with the name's sound (J, D, G, C for Jarvis) and is
+Words near the name (Jarvis only): right after a call ("hey", "hi", "hello"; not "okay" or "good"), a word that starts with the name's sound (J, D, G, C for Jarvis) and is
 at least half like it by `names::similarity`; anywhere, one at 0.8 or more. None of the 608 name checks without the
-name in Loki (13-20 Dec, mostly the TV) has one. A lower bound after the greeting would take "Hey darkness" (0.38).
+name in Loki (13-20 Dec, mostly the TV) has one. A lower bound after the call would take "Hey darkness" (0.38); 0.55 would keep out "Hey Chris" and "Hey Jamie"
+(0.5), never heard in those checks, but lose 9 real wake words ("Hey Jerus.", "Hey Darmus."). Letting Whisper write
+more than its default 6 tokens a second named no more wake words and made the slowest check 1 s instead of 67 ms.
 Whisper alone names fewer wake words than Parakeet (tiny.en 137) but different ones: "Page orders.", "Pedro is." and
 "The HR is stopped." are "Hey, Jarvis.", "Hey, Jarvis." and "Hey Jarvis stop!" to it. The cluster is about 8 times
 slower than the M4 Pro for Parakeet, so Whisper small would take about 2.7 s there, over the 1.5 s a near miss waits.
