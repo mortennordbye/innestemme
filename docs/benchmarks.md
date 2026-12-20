@@ -508,3 +508,26 @@ go.", "I'm sorry."), so it is not a better listener for everything: only a secon
 the assistant. The sherpa-onnx export marks sounds without words ("(whooshing)", "[INAUDIBLE]", "*Spanish*"),
 which the candle build writes as made-up sentences. None of its texts for the TV clips parses to a request that
 Parakeet's did not.
+
+## The name in the wake word again, 2026-12-20
+
+`examples/wake_text.rs` on the 591 Voice PE runs in `target/testset/runs` (21 Nov to 20 Dec), M4 Pro, 4 threads. Each
+wake word went through the live name check (Parakeet 0.6B v2) and, with `WHISPER=<repo>`, a sherpa-onnx Whisper told
+the speech is English; the last columns of the output say whether the engine's rule takes each text as the name. No
+person listened to all 591, so the count of real wake words is not known: the two listeners agree on 114, and the
+wake words only one of them names read as "Hey Jarvis" in the other ("Hey, Jerusalem." / "Hey, Jarvis.").
+
+| Name check | Wake words named | Time per check |
+|---|---|---|
+| Parakeet, known spellings (before) | 134 | 32 ms (248 ms median on the cluster) |
+| Parakeet, spellings and words near the name | 156 | the same |
+| and Whisper tiny.en where Parakeet has no name | 167 | 51 ms more |
+| and Whisper base.en instead | 163 | 92 ms more |
+| and Whisper small instead | 168 | 342 ms more |
+
+Words near the name: right after a greeting, a word that starts with the name's sound (J, D, G, C for Jarvis) and is
+at least half like it by `names::similarity`; anywhere, one at 0.8 or more. None of the 608 name checks without the
+name in Loki (13-20 Dec, mostly the TV) has one. A lower bound after the greeting would take "Hey darkness" (0.38).
+Whisper alone names fewer wake words than Parakeet (tiny.en 137) but different ones: "Page orders.", "Pedro is." and
+"The HR is stopped." are "Hey, Jarvis.", "Hey, Jarvis." and "Hey Jarvis stop!" to it. The cluster is about 8 times
+slower than the M4 Pro for Parakeet, so Whisper small would take about 2.7 s there, over the 1.5 s a near miss waits.

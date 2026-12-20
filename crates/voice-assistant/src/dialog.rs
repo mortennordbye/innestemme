@@ -88,6 +88,14 @@ const SPELLINGS: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// How near a word in a wake word's audio must be to the name to count as it (`names::similarity`:
+/// letters to change, over the longer word). In the 591 wake word recordings of 21 Nov to 20 Dec,
+/// the spellings found the name in 134 and these in 22 more; none of the 608 checks without the name
+/// (Loki 13-20 Dec, mostly the TV) had such a word. Right after a greeting, half: "Hey darkness"
+/// (0.38) stays the song. Elsewhere, close: "jars" (0.67) is a word of its own.
+const NEAR_AFTER_GREETING: f32 = 0.5;
+const NEAR_ANYWHERE: f32 = 0.8;
+
 /// Everyday words a transcriber writes for the name in a wake word ("Hey German."). They count only
 /// right after a greeting and only in the wake word's own audio, which the wake word model already
 /// scored as a near miss.
@@ -151,15 +159,30 @@ impl WakeWord {
         })
     }
 
-    /// Where the name is in `words`: one of its spellings, or an everyday word it is heard as right
-    /// after a greeting.
+    /// Where the name is in `words`: one of its spellings, an everyday word it is heard as right
+    /// after a greeting, or a word near it.
     fn name_positions(&self, words: &[String]) -> Vec<usize> {
         (0..words.len())
             .filter(|&i| {
+                let greeted = i > 0 && is_greeting(&words[i - 1]);
                 self.matches(&words[i])
-                    || (i > 0 && is_greeting(&words[i - 1]) && self.after_greeting.contains(&words[i].as_str()))
+                    || (greeted && self.after_greeting.contains(&words[i].as_str()))
+                    || self.near_name(&words[i], greeted)
             })
             .collect()
+    }
+
+    /// A word that starts with the name's sound and is near it: the transcriber writes the name in
+    /// new ways all the time ("Hey Jarmas.", "Hey Jerus.", "Hey Jordis."), too many to list.
+    fn near_name(&self, word: &str, greeted: bool) -> bool {
+        let name = normalize(&self.name);
+        let word: String = word.chars().filter(char::is_ascii_alphabetic).collect();
+        let sound = |c: Option<char>| match c {
+            Some('j' | 'd' | 'g' | 'c') => Some('j'),
+            c => c,
+        };
+        let near = if greeted { NEAR_AFTER_GREETING } else { NEAR_ANYWHERE };
+        sound(word.chars().next()) == sound(name.chars().next()) && crate::names::similarity(&word, &name) >= near
     }
 
     /// `word` is normalized. Also true for greeting and name written as one word ("heyhomie").
@@ -329,10 +352,41 @@ mod tests {
             // 8 and 10 Dec.
             "Hejaris",
             "How do you like Eve? Hey Jerry Bus.",
+            // Near the name (21 Nov to 15 Dec): Whisper heard "Hey Jarvis" in the same audio.
+            "Hey, Jarmas.",
+            "Hey Jerus.",
+            "Hey Jarrus.",
+            "Hey Jordis.",
+            "Hey Darbies.",
+            "Hey Jarvin.",
+            "Hey Jorvis. What's up?",
+            "Hi Daris.",
+            "Hey Jardus.",
+            "Okay. Jardis.",
         ] {
             assert!(wake.in_wake_word(heard), "{heard}");
         }
         for heard in ["German.", "The drivers are late.", "Doris called.", "Yeah.", "", "Hey there.", "Jerry called."] {
+            assert!(!wake.in_wake_word(heard), "{heard}");
+        }
+        // Not near enough, or not the name's sound.
+        for heard in ["Hello darkness, my old friend.", "Hey guys.", "Hey darling.", "Hey Dennis.", "Pass me the jars."]
+        {
+            assert!(!wake.in_wake_word(heard), "{heard}");
+        }
+        // What the name check heard in wake words without the name (Loki, 13-20 Dec, mostly the TV).
+        for heard in [
+            "Things prompted.",
+            "us on the first day and he thought that we could",
+            "Welcome to Happy Sheriff Solid.",
+            "Hey, the husband's a bushel woman.",
+            "Hey Auntie.",
+            "Casa de Sharman will be",
+            "I've got a deuce and drop.",
+            "Fusban may answer.",
+            "Spileren song Enrock Metani.",
+            "Data Gambling Party.",
+        ] {
             assert!(!wake.in_wake_word(heard), "{heard}");
         }
         // Elsewhere they are the words they are.
