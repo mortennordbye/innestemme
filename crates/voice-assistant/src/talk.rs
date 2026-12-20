@@ -20,6 +20,8 @@ const MAX_TOKENS: u32 = 120;
 /// How long a load of the model may take: from the cluster's NFS a cold one took up to 190 s. A
 /// request that gives up first also makes the server give up the load.
 const LOAD_TIMEOUT: Duration = Duration::from_secs(300);
+/// The model's context, in tokens.
+const CONTEXT: u32 = 2048;
 
 #[derive(Clone)]
 pub struct Talk {
@@ -105,17 +107,26 @@ impl Talk {
 
     /// Loads the model into memory, and waits for it as long as a load from disk can take.
     pub fn load(&self) -> Result<()> {
-        let body = json!({ "model": self.model, "messages": [], "stream": false, "keep_alive": -1 });
         let mut response = self
             .loader
             .post(&format!("{}/api/chat", self.url))
-            .send_json(&body)
+            .send_json(self.load_body())
             .map_err(|e| anyhow!("chat model load failed: {e}"))?;
         let reply: Value = response.body_mut().read_json().context("chat model answer is not JSON")?;
         match reply["error"].as_str() {
             Some(error) => Err(anyhow!("chat model: {error}")),
             None => Ok(()),
         }
+    }
+
+    fn load_body(&self) -> Value {
+        json!({ "model": self.model, "messages": [], "stream": false, "keep_alive": -1, "options": self.load_options() })
+    }
+
+    /// The options the server loads the model with. A request with other values makes it load the
+    /// model again, and when that request gives up first, the server is left with no model.
+    fn load_options(&self) -> Value {
+        json!({ "num_thread": self.threads, "num_ctx": CONTEXT })
     }
 
     pub fn model(&self) -> &str {
@@ -252,6 +263,9 @@ impl Talk {
         if let Some(opening) = opening {
             messages.push(json!({ "role": "assistant", "content": opening }));
         }
+        let mut options = self.load_options();
+        options["num_predict"] = json!(MAX_TOKENS);
+        options["temperature"] = json!(0.7);
         json!({
             "model": self.model,
             "messages": messages,
@@ -260,12 +274,7 @@ impl Talk {
             "think": false,
             // Unloaded, the model takes over a minute to load again.
             "keep_alive": -1,
-            "options": {
-                "num_thread": self.threads,
-                "num_predict": MAX_TOKENS,
-                "num_ctx": 2048,
-                "temperature": 0.7,
-            },
+            "options": options,
         })
     }
 }
@@ -696,6 +705,18 @@ mod tests {
         let last = led["messages"].as_array().unwrap().last().unwrap().clone();
         assert_eq!((last["role"].as_str(), last["content"].as_str()), (Some("assistant"), Some("Of course, sir.")));
         assert_eq!(talk.url, "http://ollama:11434");
+    }
+
+    #[test]
+    fn a_load_uses_the_options_of_a_request() {
+        let talk = Talk::new("http://ollama:11434/", "gemma4:e2b", 4, Duration::from_secs(30));
+        let load = talk.load_body();
+        let request = talk.body("system", &[], Some("Why?"), None, Lang::English);
+        for (key, value) in load["options"].as_object().unwrap() {
+            assert_eq!(&request["options"][key], value, "{key}");
+        }
+        assert_eq!(load["options"]["num_ctx"], 2048);
+        assert_eq!(load["keep_alive"], -1);
     }
 
     #[test]
