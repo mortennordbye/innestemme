@@ -751,10 +751,17 @@ impl Worker {
             return;
         }
         // Before the guesses by shape below: "Place a music." was "Play some music", not a pause.
-        let said_to_us = addressed
-            || (self.conversation.wake.is_some() && !self.conversation.unnamed())
-            || self.talk_reply(&request);
-        let again = self.hear_again(request, audio, said_to_us);
+        // A wake counts once its name check said yes: Whisper makes up sentences from the TV.
+        let said_to_us = addressed || self.conversation.wake_named() == Some(true) || self.talk_reply(&request);
+        let again = self.hear_again(request, audio, heard.lang, said_to_us);
+        // Its own answer, garbled by one listener ("You might, sir." for "Good night, sir."), is
+        // still its own answer: acted on, it would be the bedtime routine.
+        let echo_again =
+            again.used && if self.in_talk() { self.tail_echo(&again.request) } else { self.echo(&again.request) };
+        if !addressed && echo_again {
+            info!(text = again.request, "own answer heard again");
+            return;
+        }
         let (request, heard_unclear) = (again.request, again.unclear);
         // A bare "stop" right after an answer comes before any pause for a wake word: ask whether
         // music plays, as only then does it mean the music.
@@ -935,7 +942,11 @@ impl Worker {
         // Small talk is a conversation too: "Can you tell me a poem?" after "How are you feeling?"
         // was dropped as the room (22 Nov).
         let chatting = self.config.talk.is_some() && matches!(intent::parse(text), Intent::SmallTalk(_));
-        self.conversation.last_talk = chatting.then(Instant::now);
+        // A reply in a chat the two listeners heard differently keeps the chat: the model's own sorry
+        // does too.
+        if !(self.request_unclear && self.in_talk()) {
+            self.conversation.last_talk = chatting.then(Instant::now);
+        }
         self.ask_retry(text, Some(&answer));
         let failed = ["Sorry", "Beklager"].iter().any(|s| answer.starts_with(s));
         if !failed && intent::split_commands(text).is_none() && intent::parse(text).meta().heard_by_itself {

@@ -2192,10 +2192,32 @@ fn a_weather_place_heard_wrong_is_heard_again() {
     let request = |whisper: &str| {
         let mut dialog = Dialog::new(None);
         dialog.hearing_again(whisper);
-        dialog.worker.hear_again("what is the weather at sign?".into(), &[0; 2400], true).request
+        dialog.worker.hear_again("what is the weather at sign?".into(), &[0; 2400], Lang::English, true).request
     };
     assert_eq!(request("What is the weather outside?"), "What is the weather outside?");
     // A place heard as another request, or not heard at all, keeps the place.
     assert_eq!(request("Turn on the lights."), "what is the weather at sign?");
     assert_eq!(request("[INAUDIBLE]"), "what is the weather at sign?");
+}
+
+#[test]
+fn whisper_is_not_asked_after_a_wake_whose_name_check_said_nothing() {
+    let mut dialog = Dialog::new(None);
+    let asked = dialog.hearing_again("Good night.");
+    dialog.worker.conversation.wake = Some(Wake { at: Instant::now(), named: None });
+    dialog.say_aloud("you might");
+    assert_eq!(asked.load(Relaxed), 0);
+}
+
+/// The answer's own "Good night, sir." garbled by the listener and heard right by Whisper is still
+/// the answer, not the bedtime routine.
+#[test]
+fn its_own_answer_heard_again_is_no_request() {
+    let ha = FakeHa::new();
+    let mut dialog = Dialog::new(Some(&ha));
+    dialog.hearing_again("Good night, sir.");
+    dialog.worker.conversation.wake = Some(Wake { at: Instant::now(), named: Some(true) });
+    dialog.worker.said.push_back((Instant::now(), "Sleep well. Good night, sir.".into()));
+    assert_eq!(dialog.say_aloud("You might, sir."), (None, None));
+    assert!(ha.take_calls().is_empty());
 }
