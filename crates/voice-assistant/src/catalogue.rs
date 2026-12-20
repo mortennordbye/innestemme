@@ -492,7 +492,7 @@ pub const SKILLS: &[Skill] = &[
         name: "Say it again",
         group: "Everyday",
         icon: "chat",
-        does: "Says the last answer once more. After a wake word the TV set off, \"what?\" is the TV and gets nothing.",
+        does: "Says the last answer of the last five minutes once more; a question asked back (\"Which room?\") still waits for its reply. After a wake word the TV set off, \"what?\" is the TV and gets nothing.",
         source: "The assistant's memory",
         calls: &[],
         examples: &["What?", "Come again?", "Say that again", "What did you say?"],

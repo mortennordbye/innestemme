@@ -254,6 +254,7 @@ impl Worker {
             conversation: Conversation::default(),
             said: VecDeque::new(),
             last_answer: None,
+            said_again: false,
             speech_ended: None,
             last_lights: None,
             shopping: ShoppingList::default(),
@@ -2223,20 +2224,71 @@ fn its_own_answer_heard_again_is_no_request() {
     assert!(ha.take_calls().is_empty());
 }
 
+/// Speech that a speech cache would keep: every sentence not spoken live.
+struct Keeps(Arc<Mutex<Vec<String>>>);
+
+impl Tts for Keeps {
+    fn speak(&mut self, text: &str, _: Lang, _: &mut dyn FnMut(&[i16])) -> anyhow::Result<()> {
+        self.0.lock().unwrap().push(text.to_owned());
+        Ok(())
+    }
+
+    fn speak_live(&mut self, _: &str, _: Lang, _: &mut dyn FnMut(&[i16])) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+
 /// 19 Dec 2026: "What?" after an odd answer went to the chat model and got another odd one.
 #[test]
 fn what_says_the_last_answer_again() {
     let ha = FakeHa::new();
     let mut dialog = Dialog::new(Some(&ha));
-    assert_eq!(said(dialog.say("Jarvis, what did you say?")), "I haven't said anything yet.");
+    assert_eq!(said(dialog.say("Jarvis, what did you say?")), "I haven't said anything lately.");
     let answer = said(dialog.say("Jarvis, turn on the kitchen lights"));
     assert_eq!(answer, "Okay, the kitchen lights are on.");
     ha.take_calls();
     // In the follow-up window, without the name; nothing is switched again.
     assert_eq!(said(dialog.say("What?")), answer);
-    assert_eq!(said(dialog.say("Jarvis, say that again please")), answer);
     assert!(ha.take_calls().is_empty());
+    // The TV saying it again in the window: once is enough.
+    assert_eq!(dialog.say("What?"), None);
+    assert_eq!(said(dialog.say("Jarvis, say that again please")), answer);
     // After a wake word without the name it is the TV.
     dialog.worker.conversation.wake = Some(Wake { at: Instant::now(), named: Some(false) });
     assert_eq!(dialog.say("What?"), None);
+}
+
+/// "What?" is the likeliest reply to a question not heard: the question still waits after it.
+#[test]
+fn what_after_a_question_asks_it_again_and_it_still_waits() {
+    let ha = FakeHa::new();
+    let mut dialog = Dialog::new(Some(&ha));
+    assert_eq!(said(dialog.say("Jarvis, turn on the lights")), "Which room?");
+    assert_eq!(said(dialog.say("What?")), "Which room?");
+    assert_eq!(said(dialog.say("the kitchen")), "Okay, the kitchen lights are on.");
+    assert_eq!(ha.take_calls(), [r#"light.turn_on {"entity_id":["light.kitchen"]}"#]);
+}
+
+/// A follow-on goes on from the request before "What?", not from "What?".
+#[test]
+fn what_keeps_the_topic_a_follow_on_goes_on_from() {
+    let mut dialog = Dialog::new(None);
+    said(dialog.say("Jarvis, set a timer for 5 minutes"));
+    said(dialog.say("What?"));
+    let second = said(dialog.say("Jarvis, and another for 10 minutes"));
+    assert!(second.contains("10 minutes"), "{second}");
+}
+
+/// The last answer may be a look-up, a note or the chat model's: said again, none of it is kept.
+#[test]
+fn an_answer_said_again_is_not_kept_by_the_speech_cache() {
+    let mut dialog = Dialog::new(None);
+    let kept = Arc::new(Mutex::new(Vec::new()));
+    dialog.worker.tts = Box::new(Keeps(kept.clone()));
+    dialog.worker.last_answer = Some((Instant::now(), "Your bike is in the shed.".into()));
+    dialog.worker.conversation.last_talk = Some(Instant::now());
+    assert_eq!(said(dialog.say("Jarvis, come again?")), "Your bike is in the shed.");
+    assert!(kept.lock().unwrap().is_empty(), "{kept:?}");
+    // A chat goes on after it.
+    assert!(dialog.worker.conversation.last_talk.is_some());
 }

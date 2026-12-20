@@ -164,6 +164,7 @@ impl AssistantProcessor {
             conversation: Conversation::default(),
             said: VecDeque::new(),
             last_answer: None,
+            said_again: false,
             speech_ended: None,
             last_lights: None,
             shopping,

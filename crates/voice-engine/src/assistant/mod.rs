@@ -330,8 +330,10 @@ struct Worker {
     conversation: Conversation,
     /// Sentences spoken lately, to tell the answer coming back through the microphone from a request.
     said: VecDeque<(Instant, String)>,
-    /// The last answer as it was spoken, for "say that again".
-    last_answer: Option<String>,
+    /// The last answer as it was spoken and when, for "say that again".
+    last_answer: Option<(Instant, String)>,
+    /// The last answer was said again without the name: the TV's next "What?" gets nothing.
+    said_again: bool,
     /// When the speaker stopped talking, for how long the answer took to start.
     speech_ended: Option<Instant>,
     /// The lights switched last, how, and when, for "turn them back on" and "reverse that".
@@ -553,8 +555,9 @@ impl Worker {
                 }
                 Job::Ask(text, reply) => {
                     let answer = self.typed(&text);
+                    let again = intent::parse(&text) == Intent::SayAgain;
                     let answer = match &mut self.persona {
-                        Some(persona) if !answer.is_empty() => {
+                        Some(persona) if !answer.is_empty() && !again => {
                             persona.style(&answer, jiff::ZonedDateTime::now().hour() as u8)
                         }
                         _ => answer,
@@ -838,8 +841,9 @@ impl Worker {
         // A chat reply has a word limit of its own: "No I'm feeling sick like I'm not feeling well."
         // was 9 words that do not open like a request (23 Nov).
         let room = !addressed && (self.conversation.wake.is_none() || unnamed) && room_talk(&as_heard) && !talk_on;
-        // "What?" from the TV would say the last answer again.
-        let chat = !addressed && unnamed && matches!(parsed, Intent::SmallTalk(_) | Intent::SayAgain);
+        // "What?" from the TV would say the last answer again, and again.
+        let again = !addressed && parsed == Intent::SayAgain && (unnamed || self.said_again);
+        let chat = again || (!addressed && unnamed && matches!(parsed, Intent::SmallTalk(_)));
         let weather =
             !addressed && unnamed && !joined && matches!(parsed, Intent::Weather { .. }) && !weather_asked(&as_heard);
         let unasked = scrap || room || chat || weather;
@@ -847,6 +851,9 @@ impl Worker {
             info!(text = heard.text, "not addressed");
             self.not_understood(&heard.text, audio, ended, heard.lang, start);
             return;
+        }
+        if parsed == Intent::SayAgain {
+            self.said_again = !addressed;
         }
         self.busy.store(true, Relaxed);
         self.request_addressed = addressed || (self.conversation.wake.is_some() && !unnamed);
@@ -892,6 +899,9 @@ impl Worker {
         if !self.previewing && self.draft_run.as_ref().is_some_and(|run| !run.for_request(text)) {
             self.stop_draft_run();
         }
+        if intent::parse(text) == Intent::SayAgain {
+            return self.say_again(text, lang, start);
+        }
         // A slow answer (weather, departures) opens with a lead-in rendered ahead of time, which
         // plays while the data is fetched and its sentence synthesized.
         let lead = self.lead_in(text, lang);
@@ -933,7 +943,8 @@ impl Worker {
                 self.conversation.remember(&voice_assistant::talk::as_meant(text), raw);
             }
             self.conversation.answered(text);
-            self.last_answer = Some(answer.clone());
+            self.said_again = false;
+            self.last_answer = Some((Instant::now(), answer.clone()));
             let turn = self.turn_for(text, Some(answer.clone()), Outcome::Answered, start);
             info!(request = text, answer, ?lang, skill = turn.skill, after = ?start.elapsed(), "answering");
             self.turn = Some(turn);
@@ -975,15 +986,13 @@ impl Worker {
         }
         self.conversation.answered(text);
         self.conversation.remember_rule(text, &answer);
-        // Said again as it was: styled twice it would get a second opener.
-        let again = intent::parse(text) == Intent::SayAgain;
         let answer = match &mut self.persona {
-            _ if again => answer,
             Some(persona) if lang == Lang::English && (lead.is_some() || plain) => persona.after_lead(&answer),
             Some(persona) if lang == Lang::English => persona.style(&answer, jiff::ZonedDateTime::now().hour() as u8),
             _ => answer,
         };
-        self.last_answer = Some(answer.clone());
+        self.said_again = false;
+        self.last_answer = Some((Instant::now(), answer.clone()));
         // A note as the persona says it ("Your bike is in the shed, sir.") is still a note.
         for sentence in answer.split_inclusive(['.', '?', '!']).map(str::trim) {
             let lower = sentence.to_lowercase();
@@ -1039,6 +1048,11 @@ impl Worker {
 
     /// The spoken answer, or `None` to end the conversation quietly.
     fn compose(&mut self, text: &str, lang: Lang) -> Option<String> {
+        // Before the replies to a question: "What?" after "Which room?" asks for the question
+        // again, and the question still waits.
+        if intent::parse(text) == Intent::SayAgain {
+            return Some(self.last_said(lang));
+        }
         let intent = match intent::parse(text) {
             // A language model knows facts the opening of an article leaves out; it can still look
             // things up with its tool.
@@ -1550,11 +1564,7 @@ impl Worker {
             Intent::Scene(request) => self.scene(&request, lang),
             Intent::Script(request) => self.script(&request, lang),
             Intent::Undo => self.undo(lang),
-            Intent::SayAgain => match &self.last_answer {
-                Some(answer) => answer.clone(),
-                None if no => "Jeg har ikke sagt noe ennå.".into(),
-                None => "I haven't said anything yet.".into(),
-            },
+            Intent::SayAgain => self.last_said(lang),
             Intent::Thanks if no => "Bare hyggelig.".into(),
             Intent::Thanks => "You're welcome.".into(),
             Intent::SmallTalk(chat) => {

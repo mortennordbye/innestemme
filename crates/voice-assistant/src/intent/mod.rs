@@ -321,10 +321,9 @@ fn parse_with(text: &str, notes: bool) -> Intent {
 /// Whole phrases that ask for the last answer again, "please" left out. On 19 Dec "What?" after an
 /// odd answer went to the chat model and got "I find the quiet contemplation of a good story quite
 /// restorative." Whole phrases only: "what time is it" and "what was that song" are other requests,
-/// and "Sorry?" alone is an apology.
+/// and "Sorry?" alone is an apology. Not "huh": a breath after the wake word is heard as it.
 const SAY_AGAIN: &[&str] = &[
     "what",
-    "huh",
     "pardon",
     "pardon me",
     "come again",
