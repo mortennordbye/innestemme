@@ -158,22 +158,27 @@ impl Worker {
         self.end_turn(TurnEnd::Spoken { seconds });
     }
 
-    /// Speaks outside a conversation, after a chime. The audio also goes to satellites as an
-    /// announcement.
+    /// Speaks outside a conversation (a timer ran out, a reminder, a warning), after a chime, where
+    /// answers play. On 19 Dec the Voice PE stopped its own announcement of "Your 5 minute timer
+    /// is done." after 0 bytes; the answer player plays every answer without trouble.
     pub(super) fn announce(&mut self, text: &str, chime: Vec<i16>, lang: Lang) {
-        self.announce_on(text, chime, lang, AnnounceOn::Device);
+        self.announce_on(text, chime, lang, AnnounceOn::AnswerPlayer, false);
     }
 
-    /// Text from outside (Home Assistant's) goes through `speak_live`, never into the speech
-    /// cache: it is anything at all, and each one would stay on disk.
-    fn announce_on(&mut self, text: &str, chime: Vec<i16>, lang: Lang, on: AnnounceOn) {
+    /// `live`: text from outside (Home Assistant's) goes through `speak_live`, never into the
+    /// speech cache: it is anything at all, and each one would stay on disk.
+    fn announce_on(&mut self, text: &str, chime: Vec<i16>, lang: Lang, on: AnnounceOn, live: bool) {
         // Deaf while it plays, like an answer.
         self.busy.store(true, Relaxed);
+        // The device's echo cancelling does not take out another speaker: heard back in a
+        // follow-up window, "Your 5 minute timer is done." would be a request.
+        self.said.retain(|(at, _)| at.elapsed() < ECHO_WINDOW);
+        self.said.push_back((Instant::now(), text.to_owned()));
         let mut audio = chime;
         let mut sink = |pcm: &[i16]| audio.extend_from_slice(pcm);
-        let spoken = match on {
-            AnnounceOn::Device => self.tts.speak(text, lang, &mut sink),
-            AnnounceOn::AnswerPlayer | AnnounceOn::Player(_) => self.tts.speak_live(text, lang, &mut sink),
+        let spoken = match live {
+            false => self.tts.speak(text, lang, &mut sink),
+            true => self.tts.speak_live(text, lang, &mut sink),
         };
         if let Err(error) = spoken {
             warn!(%error, "speech synthesis failed");
@@ -203,7 +208,7 @@ impl Worker {
             _ => AnnounceOn::AnswerPlayer,
         };
         info!(text = crate::web::one_line(&announcement.text), ?on, "announcement from Home Assistant");
-        self.announce_on(&announcement.text, Vec::new(), announcement.lang, on);
+        self.announce_on(&announcement.text, Vec::new(), announcement.lang, on, true);
     }
 
     pub(super) fn play(&mut self, pcm: &[i16]) {

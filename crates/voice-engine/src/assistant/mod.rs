@@ -211,9 +211,8 @@ pub enum AssistantEvent {
 /// Where an announcement plays.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnnounceOn {
-    /// The satellite itself: timers, reminders, warnings.
-    Device,
-    /// The answer player, where answers play, else the satellite: what Home Assistant announces.
+    /// The answer player, where answers play, else the satellite: timers, reminders, warnings and
+    /// what Home Assistant announces.
     AnswerPlayer,
     /// Another Home Assistant media player (a room's), through the answer player's Home Assistant;
     /// the satellite without one.

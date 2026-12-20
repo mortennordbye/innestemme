@@ -64,12 +64,13 @@ can hold a device: stop a laptop instance before the cluster's starts, or the tw
 - **The LED ring is not a lamp.** Home Assistant lists the ring (and network gear's status LEDs) as lights;
   "all the lights", "everything off" and a room leave anything with "LED" in its name alone. Naming it
   ("turn off the LED ring") still works.
-- **Timers.** The Voice PE's LED ring gets the ESPHome timer events and counts down and rings itself; it stops
-  on "stop", the wake word or the button (15 minutes at most), and the engine cannot stop it, since the device
-  does not stream while ringing. Reminders, and timers on devices without a display, are announced instead.
-  A wake-up alarm ("wake me up at 7") rings the same way; after the wake word has stopped it, "snooze" sets it
-  again for 9 minutes. When the engine connects it sends the device the timers that are running, so the ring
-  shows them again after a restart.
+- **Timers.** The Voice PE's LED ring gets the ESPHome timer events and counts down. A timer that runs out is
+  cancelled on the device, which would otherwise ring for up to 15 minutes and stop only on its button or its
+  own "stop" word. The engine announces it once instead, with a chime, where answers play (`answer-player`,
+  else the device): the device's own announcement of it stopped after 0 bytes on 19 Dec 2026. Reminders and a
+  wake-up alarm ("wake me up at 7") are announced the same way; "snooze" after the alarm sets it again for 9
+  minutes. When the engine connects it sends the device the timers that are running, so the ring shows them
+  again after a restart.
 - **The device's own wake words.** `satellite-wake-words: [Hey Jarvis]` turns on those of the device's wake
   words each time the engine connects; Home Assistant's selects for them go through the disabled satellite
   entity and no longer reach it.
