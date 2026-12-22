@@ -60,3 +60,13 @@ updates:
       security:
         applies-to: security-updates
         patterns: ["*"]
+
+  # rust-toolchain.toml decides the compiler; the rust image in the Dockerfile only installs it.
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps):"
