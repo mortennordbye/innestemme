@@ -43,7 +43,7 @@ RUN cargo build --release --locked --target x86_64-unknown-linux-gnu -p voice-en
     && mkdir -p /out/bin /out/models \
     && cp target/x86_64-unknown-linux-gnu/release/voice-engine target/x86_64-unknown-linux-gnu/release/voice-bench /out/bin/
 
-FROM --platform=linux/amd64 gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
+FROM --platform=linux/amd64 gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 COPY --from=build /out/bin/ /usr/local/bin/
 # Hugging Face cache. Mount a volume here so the weights survive restarts.
 COPY --from=build --chown=nonroot:nonroot /out/models /models
