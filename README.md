@@ -113,6 +113,6 @@ For a Voice PE, see [docs/voice-pe.md](docs/voice-pe.md); for the cluster, [docs
   </picture>
 </a>
 
-Made by [Morten Victor Nordbye](https://github.com/mortennordbye)
+Made by [Morten Victor Nordbye](https://nordbye.it)
 
 </div>
